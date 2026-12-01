@@ -570,7 +570,9 @@ class BudgetScreen extends StatelessWidget {
     final inkColor = isDark ? Colors.white : AppColors.ink;
     final mutedColor = isDark ? Colors.white60 : AppColors.muted;
     final accent = accentColorAt(c.settings.accentColorIndex);
+    final themeSpec = c.activeThemeSpec;
     final themeIcons = c.activeThemeIcons;
+    final savingsGradient = themedSavingsGradient(themeSpec);
 
     return SafeArea(
       child: ListView(
@@ -926,7 +928,7 @@ class BudgetScreen extends StatelessWidget {
           // ---------------- Tabungan
           const SectionTitle('Tabungan'),
           Panel(
-            gradient: kSavingsGradient,
+            gradient: savingsGradient,
             padding: const EdgeInsets.all(20),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -961,7 +963,7 @@ class BudgetScreen extends StatelessWidget {
                         onPressed: () => _saving(context, c, 'in'),
                         style: FilledButton.styleFrom(
                           backgroundColor: Colors.white,
-                          foregroundColor: AppColors.purple,
+                          foregroundColor: themeSpec.primaryColor,
                         ),
                         icon: const Icon(Icons.add_rounded),
                         label: const Text('Setor'),
