@@ -2,23 +2,30 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
 import '../models/models.dart';
+import '../utils/icons.dart';
 
-/// Lapisan akses data SQLite (offline). Saldo akun selalu diubah di dalam
-/// satu transaksi database bersama pencatatan transaksinya.
+class AppException implements Exception {
+  final String message;
+  const AppException(this.message);
+  @override
+  String toString() => message;
+}
+
 class DatabaseService {
-  DatabaseService._();
   static final DatabaseService instance = DatabaseService._();
+  DatabaseService._();
 
+  static const int _dbVersion = 3;
   Database? _db;
 
   Future<Database> get db async => _db ??= await _open();
 
   Future<Database> _open() async {
-    final path = p.join(await getDatabasesPath(), 'kywallet.db');
+    final dir = await getDatabasesPath();
+    final path = p.join(dir, 'kywallet.db');
     return openDatabase(
       path,
-      version: 3,
-      onConfigure: (d) async => d.execute('PRAGMA foreign_keys = ON'),
+      version: _dbVersion,
       onCreate: _onCreate,
       onUpgrade: _onUpgrade,
     );
@@ -26,169 +33,179 @@ class DatabaseService {
 
   Future<void> _onCreate(Database d, int version) async {
     await d.execute('''
-      CREATE TABLE accounts (
+      CREATE TABLE accounts(
         id TEXT PRIMARY KEY,
         name TEXT NOT NULL,
-        type TEXT NOT NULL DEFAULT 'cash',
+        type TEXT NOT NULL,
         balance INTEGER NOT NULL DEFAULT 0,
-        color INTEGER NOT NULL DEFAULT 4,
+        icon_code INTEGER NOT NULL,
+        color_value INTEGER NOT NULL,
+        sort_order INTEGER NOT NULL DEFAULT 0,
         is_deleted INTEGER NOT NULL DEFAULT 0
-      )''');
+      )
+    ''');
+
     await d.execute('''
-      CREATE TABLE categories (
+      CREATE TABLE categories(
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         name TEXT NOT NULL,
-        type TEXT NOT NULL CHECK (type IN ('income','expense')),
-        icon INTEGER NOT NULL,
-        color INTEGER NOT NULL,
+        type TEXT NOT NULL,
+        icon_code INTEGER NOT NULL,
+        color_value INTEGER NOT NULL,
         is_deleted INTEGER NOT NULL DEFAULT 0
-      )''');
+      )
+    ''');
+
     await d.execute('''
-      CREATE TABLE transactions (
+      CREATE TABLE transactions_v2(
         id INTEGER PRIMARY KEY AUTOINCREMENT,
-        type TEXT NOT NULL CHECK (type IN ('income','expense','transfer')),
+        type TEXT NOT NULL,
         account_id TEXT NOT NULL,
         to_account_id TEXT,
-        category_id INTEGER,
-        amount INTEGER NOT NULL CHECK (amount > 0),
-        admin_fee INTEGER NOT NULL DEFAULT 0 CHECK (admin_fee >= 0),
+        category_id INTEGER NOT NULL,
+        amount INTEGER NOT NULL,
+        admin_fee INTEGER NOT NULL DEFAULT 0,
         date TEXT NOT NULL,
-        note TEXT NOT NULL DEFAULT '',
-        created_at TEXT NOT NULL,
-        FOREIGN KEY (account_id) REFERENCES accounts (id),
-        FOREIGN KEY (to_account_id) REFERENCES accounts (id),
-        FOREIGN KEY (category_id) REFERENCES categories (id)
-      )''');
-    await d.execute('CREATE INDEX idx_tx_date ON transactions (date)');
+        note TEXT NOT NULL DEFAULT ''
+      )
+    ''');
+
     await d.execute('''
-      CREATE TABLE budgets (
+      CREATE TABLE budgets(
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         month TEXT NOT NULL,
         category_id INTEGER,
-        amount INTEGER NOT NULL,
-        FOREIGN KEY (category_id) REFERENCES categories (id)
-      )''');
+        amount INTEGER NOT NULL DEFAULT 0,
+        UNIQUE(month, category_id)
+      )
+    ''');
+
     await d.execute('''
-      CREATE TABLE savings (
+      CREATE TABLE savings(
         id INTEGER PRIMARY KEY AUTOINCREMENT,
-        type TEXT NOT NULL CHECK (type IN ('in','out')),
-        amount INTEGER NOT NULL CHECK (amount > 0),
+        type TEXT NOT NULL,
+        amount INTEGER NOT NULL,
         date TEXT NOT NULL,
         note TEXT NOT NULL DEFAULT '',
         month TEXT
-      )''');
+      )
+    ''');
+
     await d.execute('''
-      CREATE TABLE month_closings (
+      CREATE TABLE month_closings(
         month TEXT PRIMARY KEY,
         budget INTEGER NOT NULL,
         spent INTEGER NOT NULL,
         surplus INTEGER NOT NULL,
-        closed_at TEXT NOT NULL
-      )''');
+        closed_at TEXT NOT NULL,
+        note TEXT NOT NULL DEFAULT ''
+      )
+    ''');
 
-    await d.insert('accounts', {
-      'id': 'cash',
-      'name': 'Dompet Tunai',
-      'type': AccountType.cash,
-      'balance': 0,
-      'color': 4,
-      'is_deleted': 0,
-    });
-    await d.insert('accounts', {
-      'id': 'wallet',
-      'name': 'E-Wallet',
-      'type': AccountType.wallet,
-      'balance': 0,
-      'color': 0,
-      'is_deleted': 0,
-    });
-    await d.insert('accounts', {
-      'id': 'bank',
-      'name': 'Rekening Bank',
-      'type': AccountType.bank,
-      'balance': 0,
-      'color': 1,
-      'is_deleted': 0,
-    });
+    await _seedDefaults(d);
+  }
 
-    // nama, indeks ikon, indeks warna
-    const income = <(String, int, int)>[
-      ('Gaji', 7, 5),
-      ('Bonus', 10, 4),
-      ('Investasi', 9, 1),
-      ('Hadiah', 8, 3),
-      ('Saldo Awal', 11, 2),
-      ('Lainnya', 23, 7),
+  Future<void> _seedDefaults(Database d) async {
+    final defaultAccounts = [
+      Account(
+        id: 'cash',
+        name: 'Dompet Tunai',
+        type: AccountType.cash,
+        balance: 0,
+        iconCode: Icons.account_balance_wallet_rounded.codePoint,
+        colorValue: 0xFF7C3AED,
+        sortOrder: 0,
+      ),
+      Account(
+        id: 'bank',
+        name: 'Rekening Bank',
+        type: AccountType.bank,
+        balance: 0,
+        iconCode: Icons.account_balance_rounded.codePoint,
+        colorValue: 0xFF2563EB,
+        sortOrder: 1,
+      ),
+      Account(
+        id: 'ewallet',
+        name: 'E-Wallet',
+        type: AccountType.ewallet,
+        balance: 0,
+        iconCode: Icons.qr_code_scanner_rounded.codePoint,
+        colorValue: 0xFF0EA5E9,
+        sortOrder: 2,
+      ),
     ];
-    const expense = <(String, int, int)>[
-      ('Makanan', 0, 4),
-      ('Transportasi', 1, 1),
-      ('Belanja', 2, 3),
-      ('Tagihan', 3, 6),
-      ('Hiburan', 4, 0),
-      ('Kesehatan', 5, 5),
-      ('Pendidikan', 6, 8),
-      ('Lainnya', 23, 7),
-    ];
-    for (final c in income) {
-      await d.insert('categories',
-          {'name': c.$1, 'type': 'income', 'icon': c.$2, 'color': c.$3, 'is_deleted': 0});
+    for (final a in defaultAccounts) {
+      await d.insert('accounts', a.toMap());
     }
-    for (final c in expense) {
-      await d.insert('categories',
-          {'name': c.$1, 'type': 'expense', 'icon': c.$2, 'color': c.$3, 'is_deleted': 0});
+
+    final defaultCategories = >[
+      {'name': 'Gaji', 'type': 'income', 'icon_code': iconCodeAt(0), 'color_value': colorAt(0).toARGB32(), 'is_deleted': 0},
+      {'name': 'Bonus & THR', 'type': 'income', 'icon_code': iconCodeAt(1), 'color_value': colorAt(1).toARGB32(), 'is_deleted': 0},
+      {'name': 'Usaha / Freelance', 'type': 'income', 'icon_code': iconCodeAt(2), 'color_value': colorAt(2).toARGB32(), 'is_deleted': 0},
+      {'name': 'Hadiah / Lainnya', 'type': 'income', 'icon_code': iconCodeAt(3), 'color_value': colorAt(3).toARGB32(), 'is_deleted': 0},
+
+      {'name': 'Makan & Minum', 'type': 'expense', 'icon_code': iconCodeAt(4), 'color_value': colorAt(4).toARGB32(), 'is_deleted': 0},
+      {'name': 'Transportasi', 'type': 'expense', 'icon_code': iconCodeAt(5), 'color_value': colorAt(5).toARGB32(), 'is_deleted': 0},
+      {'name': 'Belanja Bulanan', 'type': 'expense', 'icon_code': iconCodeAt(6), 'color_value': colorAt(6).toARGB32(), 'is_deleted': 0},
+      {'name': 'Tagihan & Kuota', 'type': 'expense', 'icon_code': iconCodeAt(7), 'color_value': colorAt(7).toARGB32(), 'is_deleted': 0},
+      {'name': 'Kesehatan', 'type': 'expense', 'icon_code': iconCodeAt(8), 'color_value': colorAt(8).toARGB32(), 'is_deleted': 0},
+      {'name': 'Hiburan & Nongkrong', 'type': 'expense', 'icon_code': iconCodeAt(9), 'color_value': colorAt(9).toARGB32(), 'is_deleted': 0},
+      {'name': 'Cicilan / Hutang', 'type': 'expense', 'icon_code': iconCodeAt(10), 'color_value': colorAt(10).toARGB32(), 'is_deleted': 0},
+      {'name': 'Lainnya', 'type': 'expense', 'icon_code': iconCodeAt(11), 'color_value': colorAt(11).toARGB32(), 'is_deleted': 0},
+    ];
+    for (final c in defaultCategories) {
+      await d.insert('categories', c);
     }
   }
 
   Future<void> _onUpgrade(Database d, int oldVersion, int newVersion) async {
     if (oldVersion < 2) {
-      await d.execute("ALTER TABLE accounts ADD COLUMN type TEXT NOT NULL DEFAULT 'cash'");
-      await d.execute("ALTER TABLE accounts ADD COLUMN color INTEGER NOT NULL DEFAULT 4");
-      await d.execute("ALTER TABLE accounts ADD COLUMN is_deleted INTEGER NOT NULL DEFAULT 0");
-      await d.update('accounts', {'type': AccountType.cash, 'color': 4},
-          where: "id = 'cash'");
-      await d.update('accounts', {'type': AccountType.wallet, 'color': 0},
-          where: "id = 'wallet'");
-      await d.update('accounts', {'type': AccountType.bank, 'color': 1},
-          where: "id = 'bank'");
+      await d.execute('''
+        CREATE TABLE IF NOT EXISTS month_closings(
+          month TEXT PRIMARY KEY,
+          budget INTEGER NOT NULL,
+          spent INTEGER NOT NULL,
+          surplus INTEGER NOT NULL,
+          closed_at TEXT NOT NULL,
+          note TEXT NOT NULL DEFAULT ''
+        )
+      ''');
     }
     if (oldVersion < 3) {
-      // Migrasi tabel transactions agar mendukung tipe 'transfer', to_account_id,
-      // admin_fee, dan category_id opsional (NULL) tanpa menghapus data lama.
-      await d.execute('''
-        CREATE TABLE transactions_new (
-          id INTEGER PRIMARY KEY AUTOINCREMENT,
-          type TEXT NOT NULL CHECK (type IN ('income','expense','transfer')),
-          account_id TEXT NOT NULL,
-          to_account_id TEXT,
-          category_id INTEGER,
-          amount INTEGER NOT NULL CHECK (amount > 0),
-          admin_fee INTEGER NOT NULL DEFAULT 0 CHECK (admin_fee >= 0),
-          date TEXT NOT NULL,
-          note TEXT NOT NULL DEFAULT '',
-          created_at TEXT NOT NULL,
-          FOREIGN KEY (account_id) REFERENCES accounts (id),
-          FOREIGN KEY (to_account_id) REFERENCES accounts (id),
-          FOREIGN KEY (category_id) REFERENCES categories (id)
-        )''');
-      await d.execute('''
-        INSERT INTO transactions_new
-          (id, type, account_id, to_account_id, category_id, amount, admin_fee, date, note, created_at)
-        SELECT
-          id, type, account_id, NULL, category_id, amount, 0, date, note, created_at
-        FROM transactions''');
-      await d.execute('DROP TABLE transactions');
-      await d.execute('ALTER TABLE transactions_new RENAME TO transactions');
-      await d.execute('CREATE INDEX idx_tx_date ON transactions (date)');
+      final cols = await d.rawQuery('PRAGMA table_info(transactions_v2)');
+      final hasToAccount = cols.any((c) => c['name'] == 'to_account_id');
+      final hasAdminFee = cols.any((c) => c['name'] == 'admin_fee');
+      if (!hasToAccount) {
+        await d.execute('ALTER TABLE transactions_v2 ADD COLUMN to_account_id TEXT');
+      }
+      if (!hasAdminFee) {
+        await d.execute('ALTER TABLE transactions_v2 ADD COLUMN admin_fee INTEGER NOT NULL DEFAULT 0');
+      }
+
+      final catCols = await d.rawQuery('PRAGMA table_info(categories)');
+      final hasCatDeleted = catCols.any((c) => c['name'] == 'is_deleted');
+      if (!hasCatDeleted) {
+        await d.execute('ALTER TABLE categories ADD COLUMN is_deleted INTEGER NOT NULL DEFAULT 0');
+      }
+
+      final transferCats = await d.query('categories', where: "type = 'transfer'");
+      for (final tc in transferCats) {
+        await d.update(
+          'categories',
+          {'is_deleted': 1},
+          where: 'id = ?',
+          whereArgs: [tc['id']],
+        );
+      }
     }
   }
 
-  // ---------------------------------------------------------------- Akun / Wallet
+  // ---------- ACCOUNTS ----------
+
   Future<List<Account>> getAccounts() async {
     final d = await db;
-    final rows = await d.query('accounts',
-        orderBy:
-            "CASE type WHEN 'cash' THEN 0 WHEN 'bank' THEN 1 ELSE 2 END, name COLLATE NOCASE");
+    final rows = await d.query('accounts', orderBy: 'sort_order ASC, name ASC');
     return rows.map(Account.fromMap).toList();
   }
 
@@ -201,76 +218,57 @@ class DatabaseService {
     final d = await db;
     await d.update(
       'accounts',
-      {'name': a.name, 'type': a.type, 'color': a.color},
+      {
+        'name': a.name,
+        'type': a.type,
+        'balance': a.balance,
+        'icon_code': a.iconCode,
+        'color_value': a.colorValue,
+      },
       where: 'id = ?',
       whereArgs: [a.id],
     );
   }
 
-  /// Soft delete: baris tetap ada sehingga riwayat transaksi tidak rusak.
   Future<void> softDeleteAccount(String id) async {
     final d = await db;
     await d.update('accounts', {'is_deleted': 1}, where: 'id = ?', whereArgs: [id]);
   }
 
-  /// Menambah/mengurangi saldo akun. Saldo diperbolehkan menjadi minus.
   Future<void> _apply(DatabaseExecutor txn, String accountId, int delta) async {
-    final rows = await txn.query('accounts',
-        columns: ['balance'], where: 'id = ?', whereArgs: [accountId]);
-    if (rows.isEmpty) throw const AppException('Akun tidak ditemukan.');
-    final balance = rows.first['balance'] as int;
-    await txn.update('accounts', {'balance': balance + delta},
-        where: 'id = ?', whereArgs: [accountId]);
+    if (delta == 0) return;
+    await txn.rawUpdate(
+      'UPDATE accounts SET balance = balance + ? WHERE id = ?',
+      [delta, accountId],
+    );
   }
 
-  /// Menghitung efek perubahan saldo untuk income, expense, maupun transfer.
+  /// Menerapkan atau membatalkan dampak saldo transaksi secara atomik.
+  /// Jika [reverse] = true, efek transaksi dibalikkan.
   Future<void> _applyEffect(
     DatabaseExecutor txn,
     TransactionItem t, {
-    required bool reverse,
+    bool reverse = false,
   }) async {
+    final sign = reverse ? -1 : 1;
     if (t.isTransfer) {
-      final dest = t.toAccountId;
-      if (!reverse) {
-        if (dest == null || dest.isEmpty) {
-          throw const AppException('Akun tujuan transfer harus dipilih.');
-        }
-        if (dest == t.accountId) {
-          throw const AppException('Akun asal dan akun tujuan tidak boleh sama.');
-        }
-        if (t.adminFee < 0) {
-          throw const AppException('Biaya admin tidak boleh negatif.');
-        }
-      }
       final totalOut = t.amount + t.adminFee;
-      await _apply(txn, t.accountId, reverse ? totalOut : -totalOut);
-      if (dest != null && dest.isNotEmpty) {
-        await _apply(txn, dest, reverse ? -t.amount : t.amount);
+      await _apply(txn, t.accountId, -totalOut * sign);
+      if (t.toAccountId != null && t.toAccountId!.isNotEmpty) {
+        await _apply(txn, t.toAccountId!, t.amount * sign);
       }
-      return;
+    } else if (t.type == 'income') {
+      await _apply(txn, t.accountId, t.amount * sign);
+    } else {
+      await _apply(txn, t.accountId, -t.amount * sign);
     }
-
-    final delta = t.isIncome ? t.amount : -t.amount;
-    await _apply(txn, t.accountId, reverse ? -delta : delta);
   }
 
-  Map<String, Object?> _normalizeTxValues(TransactionItem t, {bool removeId = false}) {
-    final values = t.toMap();
-    if (removeId) values.remove('id');
-    if (t.isTransfer || t.categoryId <= 0) {
-      values['category_id'] = null;
-    }
-    if (!t.isTransfer) {
-      values['to_account_id'] = null;
-      values['admin_fee'] = 0;
-    }
-    return values;
-  }
+  // ---------- CATEGORIES ----------
 
-  // ------------------------------------------------------------ Kategori
   Future<List<Category>> getCategories() async {
     final d = await db;
-    final rows = await d.query('categories', orderBy: 'type, id');
+    final rows = await d.query('categories', orderBy: 'id ASC');
     return rows.map(Category.fromMap).toList();
   }
 
@@ -284,42 +282,32 @@ class DatabaseService {
     await d.update('categories', c.toMap(), where: 'id = ?', whereArgs: [c.id]);
   }
 
-  /// Soft delete: baris tetap ada sehingga riwayat transaksi tidak rusak.
   Future<void> softDeleteCategory(int id) async {
     final d = await db;
-    await d.transaction((txn) async {
-      final rows = await txn.query('categories',
-          columns: ['type'], where: 'id = ?', whereArgs: [id]);
-      if (rows.isEmpty) return;
-      final type = rows.first['type'] as String;
-      final remaining = await txn.query(
-        'categories',
-        columns: ['id'],
-        where: 'type = ? AND is_deleted = 0 AND id != ?',
-        whereArgs: [type, id],
-      );
-      if (remaining.isEmpty) {
-        throw const AppException('Minimal harus tersisa 1 kategori aktif.');
-      }
-      await txn.update('categories', {'is_deleted': 1}, where: 'id = ?', whereArgs: [id]);
-      await txn.delete('budgets', where: 'category_id = ?', whereArgs: [id]);
-    });
+    await d.update('categories', {'is_deleted': 1}, where: 'id = ?', whereArgs: [id]);
   }
 
-  // ----------------------------------------------------------- Transaksi
+  // ---------- TRANSACTIONS ----------
+
   Future<List<TransactionItem>> getTransactions() async {
     final d = await db;
-    final rows = await d.query('transactions', orderBy: 'date DESC, id DESC');
+    final rows = await d.query('transactions_v2', orderBy: 'date DESC, id DESC');
     return rows.map(TransactionItem.fromMap).toList();
   }
 
   Future<List<TransactionItem>> getTransactionsInRange(
-      DateTime start, DateTime end) async {
+    DateTime startInclusive,
+    DateTime endInclusive,
+  ) async {
     final d = await db;
+    final startStr = DateTime(startInclusive.year, startInclusive.month, startInclusive.day)
+        .toIso8601String();
+    final endStr = DateTime(endInclusive.year, endInclusive.month, endInclusive.day, 23, 59, 59)
+        .toIso8601String();
     final rows = await d.query(
-      'transactions',
+      'transactions_v2',
       where: 'date >= ? AND date <= ?',
-      whereArgs: [start.toIso8601String(), end.toIso8601String()],
+      whereArgs: [startStr, endStr],
       orderBy: 'date DESC, id DESC',
     );
     return rows.map(TransactionItem.fromMap).toList();
@@ -328,8 +316,8 @@ class DatabaseService {
   Future<void> addTransaction(TransactionItem t) async {
     final d = await db;
     await d.transaction((txn) async {
+      await txn.insert('transactions_v2', t.toMap());
       await _applyEffect(txn, t, reverse: false);
-      await txn.insert('transactions', _normalizeTxValues(t));
     });
   }
 
@@ -337,9 +325,8 @@ class DatabaseService {
     final d = await db;
     await d.transaction((txn) async {
       await _applyEffect(txn, old, reverse: true);
+      await txn.update('transactions_v2', nw.toMap(), where: 'id = ?', whereArgs: [old.id]);
       await _applyEffect(txn, nw, reverse: false);
-      final values = _normalizeTxValues(nw, removeId: true);
-      await txn.update('transactions', values, where: 'id = ?', whereArgs: [old.id]);
     });
   }
 
@@ -347,48 +334,55 @@ class DatabaseService {
     final d = await db;
     await d.transaction((txn) async {
       await _applyEffect(txn, t, reverse: true);
-      await txn.delete('transactions', where: 'id = ?', whereArgs: [t.id]);
+      await txn.delete('transactions_v2', where: 'id = ?', whereArgs: [t.id]);
     });
   }
 
-  // ------------------------------------------------------------ Anggaran
+  // ---------- BUDGETS ----------
+
   Future<List<Budget>> getBudgets() async {
     final d = await db;
     final rows = await d.query('budgets');
     return rows.map(Budget.fromMap).toList();
   }
 
-  /// [categoryId] null = anggaran total periode. [amount] <= 0 menghapus.
   Future<void> setBudget(String month, int? categoryId, int amount) async {
     final d = await db;
-    await d.transaction((txn) async {
-      if (categoryId == null) {
-        await txn.delete('budgets',
-            where: 'month = ? AND category_id IS NULL', whereArgs: [month]);
+    if (categoryId == null) {
+      final existing = await d.query(
+        'budgets',
+        where: 'month = ? AND category_id IS NULL',
+        whereArgs: [month],
+      );
+      if (existing.isEmpty) {
+        await d.insert('budgets', {'month': month, 'category_id': null, 'amount': amount});
       } else {
-        await txn.delete('budgets',
-            where: 'month = ? AND category_id = ?', whereArgs: [month, categoryId]);
+        await d.update(
+          'budgets',
+          {'amount': amount},
+          where: 'month = ? AND category_id IS NULL',
+          whereArgs: [month],
+        );
       }
-      if (amount > 0) {
-        await txn.insert('budgets',
-            {'month': month, 'category_id': categoryId, 'amount': amount});
-      }
-    });
+    } else {
+      await d.insert(
+        'budgets',
+        {'month': month, 'category_id': categoryId, 'amount': amount},
+        conflictAlgorithm: ConflictAlgorithm.replace,
+      );
+    }
   }
 
   Future<void> copyBudgets(String from, String to) async {
     final d = await db;
-    await d.transaction((txn) async {
-      final rows = await txn.query('budgets', where: 'month = ?', whereArgs: [from]);
-      await txn.delete('budgets', where: 'month = ?', whereArgs: [to]);
-      for (final r in rows) {
-        await txn.insert('budgets',
-            {'month': to, 'category_id': r['category_id'], 'amount': r['amount']});
-      }
-    });
+    final source = await d.query('budgets', where: 'month = ?', whereArgs: [from]);
+    for (final row in source) {
+      await setBudget(to, row['category_id'] as int?, row['amount'] as int);
+    }
   }
 
-  // ------------------------------------------------------------ Tabungan
+  // ---------- SAVINGS & CLOSINGS ----------
+
   Future<List<SavingMutation>> getSavings() async {
     final d = await db;
     final rows = await d.query('savings', orderBy: 'date DESC, id DESC');
@@ -406,7 +400,7 @@ class DatabaseService {
     });
   }
 
-Future> getClosings (String, int) async {
+  Future> getClosings() async {
     final d = await db;
     final rows = await d.query('month_closings');
     return {for (final r in rows) r['month'] as String: r['surplus'] as int};
@@ -431,12 +425,13 @@ Future> getClosings (String, int) async {
         'spent': spent,
         'surplus': surplus,
         'closed_at': now,
+        'note': note,
       });
       await txn.insert('savings', {
-        'type': 'in',
+        'type': 'deposit',
         'amount': surplus,
         'date': now,
-        'note': note,
+        'note': note.isEmpty ? 'Sisa anggaran periode $month' : note,
         'month': month,
       });
     });
