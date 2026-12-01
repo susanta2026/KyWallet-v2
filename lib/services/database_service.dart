@@ -137,7 +137,7 @@ class DatabaseService {
       await d.insert('accounts', map);
     }
 
-    final defaultCategories = >[
+    final defaultCategories = [
       {'name': 'Gaji', 'type': 'income', 'icon': 0, 'color': 0, 'is_deleted': 0},
       {'name': 'Bonus & THR', 'type': 'income', 'icon': 1, 'color': 1, 'is_deleted': 0},
       {'name': 'Usaha / Freelance', 'type': 'income', 'icon': 2, 'color': 2, 'is_deleted': 0},
@@ -398,7 +398,7 @@ class DatabaseService {
     });
   }
 
-  Future> getClosings() async {
+  Future getClosings() async {
     final d = await db;
     final rows = await d.query('month_closings');
     return {for (final r in rows) r['month'] as String: r['surplus'] as int};
