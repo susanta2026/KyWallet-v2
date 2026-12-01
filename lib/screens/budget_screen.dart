@@ -1,4 +1,7 @@
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../controllers/app_controller.dart';
@@ -6,6 +9,7 @@ import '../models/models.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatters.dart';
 import '../utils/icons.dart';
+import '../widgets/category_style_picker.dart';
 import '../widgets/common.dart';
 import '../widgets/evaluation_view.dart';
 
@@ -13,11 +17,11 @@ import '../widgets/evaluation_view.dart';
 class BudgetScreen extends StatelessWidget {
   const BudgetScreen({super.key});
 
-  static const List<int> _iconChoices = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 23];
-  static const List<int> _colorChoices = [0, 1, 2, 3, 4, 5, 6, 7, 8];
-
-  Future<void> _run(BuildContext context, Future<void> Function() action,
-      {String? success}) async {
+  Future<void> _run(
+    BuildContext context,
+    Future<void> Function() action, {
+    String? success,
+  }) async {
     try {
       await action();
       if (success != null && context.mounted) showMessage(context, success);
@@ -39,7 +43,10 @@ class BudgetScreen extends StatelessWidget {
   }
 
   Future<void> _editCategoryLimit(
-      BuildContext context, AppController c, Category cat) async {
+    BuildContext context,
+    AppController c,
+    Category cat,
+  ) async {
     final m = c.selectedMonth;
     final r = await askAmount(
       context,
@@ -57,142 +64,181 @@ class BudgetScreen extends StatelessWidget {
     DateTime customStart =
         c.settings.customStartDate ?? c.activePeriod.start;
     DateTime customEnd = c.settings.customEndDate ??
-        DateTime(c.activePeriod.end.year, c.activePeriod.end.month,
-            c.activePeriod.end.day);
+        DateTime(
+          c.activePeriod.end.year,
+          c.activePeriod.end.month,
+          c.activePeriod.end.day,
+        );
 
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      showDragHandle: true,
+      backgroundColor: Colors.transparent,
       builder: (ctx) {
         return StatefulBuilder(
           builder: (ctx, setState) {
             final accent = accentColorAt(c.settings.accentColorIndex);
-            return Padding(
-              padding: EdgeInsets.fromLTRB(
-                  20, 8, 20, MediaQuery.of(ctx).viewInsets.bottom + 24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text(
-                    'Atur Periode Anggaran',
-                    style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
-                  ),
-                  const SizedBox(height: 4),
-                  const Text(
-                    'Pilih siklus tanggal gajian bulanan atau rentang tanggal bebas.',
-                    style: TextStyle(color: AppColors.muted, fontSize: 12),
-                  ),
-                  const SizedBox(height: 16),
-                  SegmentedButton<bool>(
-                    segments: const [
-                      ButtonSegment(
-                          value: false,
-                          icon: Icon(Icons.repeat_rounded),
-                          label: Text('Siklus Bulanan')),
-                      ButtonSegment(
-                          value: true,
-                          icon: Icon(Icons.date_range_rounded),
-                          label: Text('Rentang Kustom')),
-                    ],
-                    selected: {useCustom},
-                    onSelectionChanged: (v) =>
-                        setState(() => useCustom = v.first),
-                  ),
-                  const SizedBox(height: 16),
-                  if (!useCustom) ...[
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text('Mulai setiap tanggal:',
-                            style: TextStyle(fontWeight: FontWeight.w600)),
-                        DropdownButton<int>(
-                          value: startDay,
-                          items: [
-                            for (int d = 1; d <= 28; d++)
-                              DropdownMenuItem(
-                                  value: d, child: Text('Tanggal $d'))
+            return SafeArea(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  12,
+                  0,
+                  12,
+                  MediaQuery.of(ctx).viewInsets.bottom + 14,
+                ),
+                child: _BudgetGlassSheet(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Center(
+                        child: Container(
+                          width: 40,
+                          height: 4,
+                          margin: const EdgeInsets.only(bottom: 14),
+                          decoration: BoxDecoration(
+                            color: Colors.grey.withValues(alpha: 0.45),
+                            borderRadius: BorderRadius.circular(99),
+                          ),
+                        ),
+                      ),
+                      const Text(
+                        'Atur Periode Anggaran',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      const Text(
+                        'Pilih siklus tanggal gajian bulanan atau rentang tanggal bebas.',
+                        style: TextStyle(color: AppColors.muted, fontSize: 12),
+                      ),
+                      const SizedBox(height: 16),
+                      SegmentedButton<bool>(
+                        segments: const [
+                          ButtonSegment(
+                            value: false,
+                            icon: Icon(Icons.repeat_rounded),
+                            label: Text('Siklus Bulanan'),
+                          ),
+                          ButtonSegment(
+                            value: true,
+                            icon: Icon(Icons.date_range_rounded),
+                            label: Text('Rentang Kustom'),
+                          ),
+                        ],
+                        selected: {useCustom},
+                        onSelectionChanged: (v) {
+                          HapticFeedback.selectionClick();
+                          setState(() => useCustom = v.first);
+                        },
+                      ),
+                      const SizedBox(height: 16),
+                      if (!useCustom) ...[
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            const Text(
+                              'Mulai setiap tanggal:',
+                              style: TextStyle(fontWeight: FontWeight.w600),
+                            ),
+                            DropdownButton<int>(
+                              value: startDay,
+                              items: [
+                                for (int d = 1; d <= 28; d++)
+                                  DropdownMenuItem(
+                                    value: d,
+                                    child: Text('Tanggal $d'),
+                                  ),
+                              ],
+                              onChanged: (v) {
+                                if (v != null) setState(() => startDay = v);
+                              },
+                            ),
                           ],
-                          onChanged: (v) {
-                            if (v != null) setState(() => startDay = v);
+                        ),
+                        const SizedBox(height: 6),
+                        Text(
+                          startDay == 1
+                              ? 'Periode berjalan normal dari tanggal 1 sampai akhir bulan.'
+                              : 'Contoh: tanggal $startDay bulan ini s.d. tanggal ${startDay - 1} bulan depan.',
+                          style: const TextStyle(
+                            color: AppColors.muted,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ] else ...[
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: const Icon(Icons.event_available_rounded),
+                          title: const Text('Tanggal Mulai'),
+                          subtitle: Text(dateLabel(customStart)),
+                          trailing: const Icon(Icons.edit_calendar_rounded),
+                          onTap: () async {
+                            final picked = await showDatePicker(
+                              context: ctx,
+                              initialDate: customStart,
+                              firstDate: DateTime(2020),
+                              lastDate: DateTime(2035),
+                            );
+                            if (picked != null) {
+                              setState(() {
+                                customStart = picked;
+                                if (customEnd.isBefore(customStart)) {
+                                  customEnd = customStart;
+                                }
+                              });
+                            }
+                          },
+                        ),
+                        ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: const Icon(Icons.event_busy_rounded),
+                          title: const Text('Tanggal Selesai'),
+                          subtitle: Text(dateLabel(customEnd)),
+                          trailing: const Icon(Icons.edit_calendar_rounded),
+                          onTap: () async {
+                            final picked = await showDatePicker(
+                              context: ctx,
+                              initialDate: customEnd.isBefore(customStart)
+                                  ? customStart
+                                  : customEnd,
+                              firstDate: customStart,
+                              lastDate: DateTime(2035),
+                            );
+                            if (picked != null) {
+                              setState(() => customEnd = picked);
+                            }
                           },
                         ),
                       ],
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      startDay == 1
-                          ? 'Periode berjalan normal dari tanggal 1 sampai akhir bulan.'
-                          : 'Contoh: tanggal $startDay bulan ini s.d. tanggal ${startDay - 1} bulan depan.',
-                      style:
-                          const TextStyle(color: AppColors.muted, fontSize: 12),
-                    ),
-                  ] else ...[
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.event_available_rounded),
-                      title: const Text('Tanggal Mulai'),
-                      subtitle: Text(dateLabel(customStart)),
-                      trailing: const Icon(Icons.edit_calendar_rounded),
-                      onTap: () async {
-                        final picked = await showDatePicker(
-                          context: ctx,
-                          initialDate: customStart,
-                          firstDate: DateTime(2020),
-                          lastDate: DateTime(2035),
-                        );
-                        if (picked != null) {
-                          setState(() {
-                            customStart = picked;
-                            if (customEnd.isBefore(customStart)) {
-                              customEnd = customStart;
+                      const SizedBox(height: 16),
+                      SizedBox(
+                        width: double.infinity,
+                        child: FilledButton(
+                          style:
+                              FilledButton.styleFrom(backgroundColor: accent),
+                          onPressed: () async {
+                            HapticFeedback.lightImpact();
+                            Navigator.pop(ctx);
+                            if (useCustom) {
+                              await c.setCustomDateRange(
+                                  customStart, customEnd);
+                            } else {
+                              await c.setBudgetStartDay(startDay);
                             }
-                          });
-                        }
-                      },
-                    ),
-                    ListTile(
-                      contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.event_busy_rounded),
-                      title: const Text('Tanggal Selesai'),
-                      subtitle: Text(dateLabel(customEnd)),
-                      trailing: const Icon(Icons.edit_calendar_rounded),
-                      onTap: () async {
-                        final picked = await showDatePicker(
-                          context: ctx,
-                          initialDate: customEnd.isBefore(customStart)
-                              ? customStart
-                              : customEnd,
-                          firstDate: customStart,
-                          lastDate: DateTime(2035),
-                        );
-                        if (picked != null) {
-                          setState(() => customEnd = picked);
-                        }
-                      },
-                    ),
-                  ],
-                  const SizedBox(height: 16),
-                  SizedBox(
-                    width: double.infinity,
-                    child: FilledButton(
-                      style: FilledButton.styleFrom(backgroundColor: accent),
-                      onPressed: () async {
-                        Navigator.pop(ctx);
-                        if (useCustom) {
-                          await c.setCustomDateRange(customStart, customEnd);
-                        } else {
-                          await c.setBudgetStartDay(startDay);
-                        }
-                        if (context.mounted) {
-                          showMessage(context, 'Periode anggaran diperbarui');
-                        }
-                      },
-                      child: const Text('Terapkan Periode'),
-                    ),
+                            if (context.mounted) {
+                              showMessage(
+                                  context, 'Periode anggaran diperbarui');
+                            }
+                          },
+                          child: const Text('Terapkan Periode'),
+                        ),
+                      ),
+                    ],
                   ),
-                ],
+                ),
               ),
             );
           },
@@ -202,122 +248,218 @@ class BudgetScreen extends StatelessWidget {
   }
 
   Future<void> _openCategoryForm(
-      BuildContext context, AppController c, {Category? existing}) async {
+    BuildContext context,
+    AppController c, {
+    Category? existing,
+  }) async {
     final nameCtrl = TextEditingController(text: existing?.name ?? '');
-    int selectedIcon = existing?.icon ?? _iconChoices.first;
-    int selectedColor = existing?.color ?? _colorChoices.first;
+    int selectedIcon = existing?.icon ?? 4;
+    int selectedColor = existing?.color ?? 4;
 
-    final saved = await showDialog<bool>(
+    final saved = await showModalBottomSheet<bool>(
       context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
       builder: (ctx) {
         return StatefulBuilder(
           builder: (ctx, setState) {
-            return AlertDialog(
-              title: Text(existing == null
-                  ? 'Tambah Kategori Pengeluaran'
-                  : 'Edit Kategori'),
-              content: SingleChildScrollView(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    TextField(
-                      controller: nameCtrl,
-                      autofocus: existing == null,
-                      textCapitalization: TextCapitalization.words,
-                      decoration: const InputDecoration(
-                        labelText: 'Nama Kategori',
-                        hintText: 'Misal: Kopi, Cicilan, Skincare',
-                        border: OutlineInputBorder(),
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    const Text('Pilih Ikon',
-                        style: TextStyle(
-                            fontSize: 12, fontWeight: FontWeight.w700)),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: _iconChoices.map((idx) {
-                        final active = idx == selectedIcon;
-                        return InkWell(
-                          onTap: () => setState(() => selectedIcon = idx),
-                          borderRadius: BorderRadius.circular(10),
+            final isDark = Theme.of(ctx).brightness == Brightness.dark;
+            final inkColor = isDark ? Colors.white : AppColors.ink;
+            final mutedColor = isDark ? Colors.white60 : AppColors.muted;
+            final activeColor = colorAt(selectedColor);
+            final activeIcon = iconAt(selectedIcon);
+            final previewName = nameCtrl.text.trim().isEmpty
+                ? 'Nama Kategori'
+                : nameCtrl.text.trim();
+
+            return SafeArea(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  12,
+                  0,
+                  12,
+                  MediaQuery.of(ctx).viewInsets.bottom + 14,
+                ),
+                child: _BudgetGlassSheet(
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Center(
                           child: Container(
-                            width: 38,
-                            height: 38,
+                            width: 40,
+                            height: 4,
+                            margin: const EdgeInsets.only(bottom: 14),
                             decoration: BoxDecoration(
-                              color: active
-                                  ? colorAt(selectedColor).withValues(alpha: 0.2)
-                                  : Colors.grey.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(10),
-                              border: active
-                                  ? Border.all(
-                                      color: colorAt(selectedColor), width: 2)
-                                  : null,
+                              color: mutedColor.withValues(alpha: 0.45),
+                              borderRadius: BorderRadius.circular(99),
                             ),
-                            child: Icon(iconAt(idx),
-                                size: 20,
-                                color: active
-                                    ? colorAt(selectedColor)
-                                    : AppColors.muted),
                           ),
-                        );
-                      }).toList(),
-                    ),
-                    const SizedBox(height: 14),
-                    const Text('Pilih Warna',
-                        style: TextStyle(
-                            fontSize: 12, fontWeight: FontWeight.w700)),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 8,
-                      children: _colorChoices.map((idx) {
-                        final active = idx == selectedColor;
-                        return InkWell(
-                          onTap: () => setState(() => selectedColor = idx),
-                          borderRadius: BorderRadius.circular(20),
-                          child: Container(
-                            width: 30,
-                            height: 30,
-                            decoration: BoxDecoration(
-                              color: colorAt(idx),
-                              shape: BoxShape.circle,
-                              border: active
-                                  ? Border.all(color: Colors.white, width: 2.5)
-                                  : null,
-                              boxShadow: active
-                                  ? [
-                                      BoxShadow(
-                                          color: colorAt(idx)
-                                              .withValues(alpha: 0.5),
-                                          blurRadius: 6)
-                                    ]
-                                  : null,
+                        ),
+                        Text(
+                          existing == null
+                              ? 'Tambah Kategori Pengeluaran'
+                              : 'Edit Kategori',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            color: inkColor,
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+
+                        // Live Preview Kategori Liquid Glass
+                        AnimatedContainer(
+                          duration: const Duration(milliseconds: 220),
+                          padding: const EdgeInsets.all(14),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(20),
+                            color: activeColor.withValues(alpha: 0.14),
+                            border: Border.all(
+                              color: activeColor.withValues(alpha: 0.45),
                             ),
-                            child: active
-                                ? const Icon(Icons.check_rounded,
-                                    size: 16, color: Colors.white)
-                                : null,
                           ),
-                        );
-                      }).toList(),
+                          child: Row(
+                            children: [
+                              AnimatedContainer(
+                                duration: const Duration(milliseconds: 220),
+                                width: 46,
+                                height: 46,
+                                decoration: BoxDecoration(
+                                  color: activeColor,
+                                  borderRadius: BorderRadius.circular(14),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: activeColor.withValues(alpha: 0.4),
+                                      blurRadius: 12,
+                                      offset: const Offset(0, 4),
+                                    ),
+                                  ],
+                                ),
+                                child: Icon(activeIcon, color: Colors.white),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      previewName,
+                                      style: TextStyle(
+                                        fontSize: 15,
+                                        fontWeight: FontWeight.w700,
+                                        color: inkColor,
+                                      ),
+                                    ),
+                                    Text(
+                                      'Kategori Pengeluaran',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        color: mutedColor,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+
+                        TextField(
+                          controller: nameCtrl,
+                          autofocus: existing == null,
+                          textCapitalization: TextCapitalization.words,
+                          onChanged: (_) => setState(() {}),
+                          decoration: InputDecoration(
+                            labelText: 'Nama Kategori',
+                            hintText: 'Misal: Kopi, Cicilan, Skincare',
+                            filled: true,
+                            fillColor: isDark
+                                ? Colors.white.withValues(alpha: 0.06)
+                                : Colors.white.withValues(alpha: 0.8),
+                            border: OutlineInputBorder(
+                              borderRadius: BorderRadius.circular(16),
+                              borderSide: BorderSide.none,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+
+                        // Tombol Pop-up Logo & Warna Fleksibel
+                        Row(
+                          children: [
+                            Expanded(
+                              child: _GlassActionTile(
+                                accent: activeColor,
+                                icon: activeIcon,
+                                label: 'Logo Kategori',
+                                onTap: () async {
+                                  final picked =
+                                      await showLiquidCategoryIconSheet(
+                                    context: ctx,
+                                    selectedIconIndex: selectedIcon,
+                                    accentColor: activeColor,
+                                  );
+                                  if (picked != null) {
+                                    setState(() => selectedIcon = picked);
+                                  }
+                                },
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: _GlassActionTile(
+                                accent: activeColor,
+                                colorSwatch: activeColor,
+                                label: 'Warna Fleksibel',
+                                onTap: () async {
+                                  final picked =
+                                      await showLiquidFlexibleColorSheet(
+                                    context: ctx,
+                                    selectedColorIndex: selectedColor,
+                                    previewIcon: activeIcon,
+                                  );
+                                  if (picked != null) {
+                                    setState(() => selectedColor = picked);
+                                  }
+                                },
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 18),
+
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton(
+                                onPressed: () => Navigator.pop(ctx, false),
+                                child: const Text('Batal'),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: FilledButton(
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: activeColor,
+                                  foregroundColor: Colors.white,
+                                ),
+                                onPressed: () {
+                                  HapticFeedback.lightImpact();
+                                  Navigator.pop(ctx, true);
+                                },
+                                child: const Text('Simpan'),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
                 ),
               ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.pop(ctx, false),
-                  child: const Text('Batal'),
-                ),
-                FilledButton(
-                  onPressed: () => Navigator.pop(ctx, true),
-                  child: const Text('Simpan'),
-                ),
-              ],
             );
           },
         );
@@ -325,9 +467,15 @@ class BudgetScreen extends StatelessWidget {
     );
 
     if (saved != true || !context.mounted) return;
+    final cleanName = nameCtrl.text.trim();
+    if (cleanName.isEmpty) {
+      showMessage(context, 'Nama kategori tidak boleh kosong.', error: true);
+      return;
+    }
+
     final cat = Category(
       id: existing?.id,
-      name: nameCtrl.text.trim(),
+      name: cleanName,
       type: 'expense',
       icon: selectedIcon,
       color: selectedColor,
@@ -342,7 +490,10 @@ class BudgetScreen extends StatelessWidget {
   }
 
   Future<void> _deleteCategory(
-      BuildContext context, AppController c, Category cat) async {
+    BuildContext context,
+    AppController c,
+    Category cat,
+  ) async {
     final ok = await confirmDialog(
       context,
       title: 'Hapus kategori "${cat.name}"?',
@@ -351,12 +502,18 @@ class BudgetScreen extends StatelessWidget {
       okLabel: 'Hapus',
     );
     if (!ok || !context.mounted) return;
-    await _run(context, () => c.deleteCategory(cat),
-        success: 'Kategori dihapus');
+    await _run(
+      context,
+      () => c.deleteCategory(cat),
+      success: 'Kategori dihapus',
+    );
   }
 
   Future<void> _closeMonth(
-      BuildContext context, AppController c, int surplus) async {
+    BuildContext context,
+    AppController c,
+    int surplus,
+  ) async {
     final m = c.selectedMonth;
     final label = c.periodLabel(m);
     final ok = await confirmDialog(
@@ -367,12 +524,18 @@ class BudgetScreen extends StatelessWidget {
       okLabel: 'Tutup & pindahkan',
     );
     if (!ok || !context.mounted) return;
-    await _run(context, () => c.closeMonth(m),
-        success: '${rupiah(surplus)} dipindahkan ke Tabungan');
+    await _run(
+      context,
+      () => c.closeMonth(m),
+      success: '${rupiah(surplus)} dipindahkan ke Tabungan',
+    );
   }
 
   Future<void> _saving(
-      BuildContext context, AppController c, String type) async {
+    BuildContext context,
+    AppController c,
+    String type,
+  ) async {
     final r = await askAmount(
       context,
       title: type == 'in' ? 'Setor ke tabungan' : 'Tarik dari tabungan',
@@ -380,8 +543,11 @@ class BudgetScreen extends StatelessWidget {
       okLabel: type == 'in' ? 'Setor' : 'Tarik',
     );
     if (r == null || !context.mounted) return;
-    await _run(context, () => c.addSaving(type, r.$1, r.$2),
-        success: type == 'in' ? 'Setoran dicatat' : 'Penarikan dicatat');
+    await _run(
+      context,
+      () => c.addSaving(type, r.$1, r.$2),
+      success: type == 'in' ? 'Setoran dicatat' : 'Penarikan dicatat',
+    );
   }
 
   @override
@@ -409,8 +575,10 @@ class BudgetScreen extends StatelessWidget {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
         children: [
-          const PageTitle('Anggaran & Tabungan',
-              subtitle: 'Kendalikan pengeluaran dengan periode fleksibel'),
+          const PageTitle(
+            'Anggaran & Tabungan',
+            subtitle: 'Kendalikan pengeluaran dengan periode fleksibel',
+          ),
           const MonthSwitcher(),
           const SizedBox(height: 8),
 
@@ -434,9 +602,10 @@ class BudgetScreen extends StatelessWidget {
                       Text(
                         periodText,
                         style: TextStyle(
-                            fontWeight: FontWeight.w700,
-                            fontSize: 13,
-                            color: inkColor),
+                          fontWeight: FontWeight.w700,
+                          fontSize: 13,
+                          color: inkColor,
+                        ),
                       ),
                     ],
                   ),
@@ -491,11 +660,14 @@ class BudgetScreen extends StatelessWidget {
                       ),
                       FittedBox(
                         fit: BoxFit.scaleDown,
-                        child: Text(rupiah(budget),
-                            style: TextStyle(
-                                fontSize: 28,
-                                fontWeight: FontWeight.w800,
-                                color: inkColor)),
+                        child: Text(
+                          rupiah(budget),
+                          style: TextStyle(
+                            fontSize: 28,
+                            fontWeight: FontWeight.w800,
+                            color: inkColor,
+                          ),
+                        ),
                       ),
                       const SizedBox(height: 12),
                       BudgetBar(spent: spent, limit: budget, height: 12),
@@ -503,16 +675,21 @@ class BudgetScreen extends StatelessWidget {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text('Terpakai ${rupiah(spent)}',
-                              style: TextStyle(color: inkColor)),
+                          Text(
+                            'Terpakai ${rupiah(spent)}',
+                            style: TextStyle(color: inkColor),
+                          ),
                           Text(
                             spent > budget
                                 ? 'Minus ${rupiah(spent - budget)}'
                                 : 'Sisa ${rupiah(budget - spent)}',
                             style: TextStyle(
-                                fontWeight: FontWeight.w800,
-                                color: budgetColor(ratio,
-                                    warningRatio: c.warningRatio)),
+                              fontWeight: FontWeight.w800,
+                              color: budgetColor(
+                                ratio,
+                                warningRatio: c.warningRatio,
+                              ),
+                            ),
                           ),
                         ],
                       ),
@@ -525,8 +702,11 @@ class BudgetScreen extends StatelessWidget {
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: TextButton.icon(
-                  onPressed: () => _run(context, c.copyBudgetsFromPrevious,
-                      success: 'Anggaran periode lalu disalin'),
+                  onPressed: () => _run(
+                    context,
+                    c.copyBudgetsFromPrevious,
+                    success: 'Anggaran periode lalu disalin',
+                  ),
                   icon: const Icon(Icons.copy_rounded, size: 18),
                   label: const Text('Salin anggaran periode sebelumnya'),
                 ),
@@ -562,10 +742,13 @@ class BudgetScreen extends StatelessWidget {
                       children: [
                         Icon(Icons.warning_amber_rounded, color: Colors.white),
                         SizedBox(width: 8),
-                        Text('Anggaran minus (over-budget)',
-                            style: TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w800)),
+                        Text(
+                          'Anggaran minus (over-budget)',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
                       ],
                     ),
                     const SizedBox(height: 6),
@@ -576,11 +759,14 @@ class BudgetScreen extends StatelessWidget {
                     const SizedBox(height: 12),
                     FilledButton(
                       onPressed: () => Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                              builder: (_) => EvaluationScreen(month: m))),
+                        MaterialPageRoute<void>(
+                          builder: (_) => EvaluationScreen(month: m),
+                        ),
+                      ),
                       style: FilledButton.styleFrom(
-                          backgroundColor: Colors.white,
-                          foregroundColor: AppColors.red),
+                        backgroundColor: Colors.white,
+                        foregroundColor: AppColors.red,
+                      ),
                       child: const Text('Lihat laporan evaluasi'),
                     ),
                   ],
@@ -596,10 +782,13 @@ class BudgetScreen extends StatelessWidget {
                       children: [
                         Icon(Icons.savings_rounded, color: Colors.white),
                         SizedBox(width: 8),
-                        Text('Anggaran surplus',
-                            style: TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w800)),
+                        Text(
+                          'Anggaran surplus',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
                       ],
                     ),
                     const SizedBox(height: 6),
@@ -651,73 +840,86 @@ class BudgetScreen extends StatelessWidget {
                 margin: const EdgeInsets.only(bottom: 10),
                 padding: const EdgeInsets.all(14),
                 onTap: () => _editCategoryLimit(context, c, cat),
-                child: Builder(builder: (context) {
-                  final limit = c.budgetOf(m, cat.id);
-                  final used = byCat[cat.id] ?? 0;
-                  return Column(
-                    children: [
-                      Row(
-                        children: [
-                          CategoryAvatar(
+                child: Builder(
+                  builder: (context) {
+                    final limit = c.budgetOf(m, cat.id);
+                    final used = byCat[cat.id] ?? 0;
+                    return Column(
+                      children: [
+                        Row(
+                          children: [
+                            CategoryAvatar(
                               icon: cat.iconData,
                               color: cat.colorValue,
-                              size: 40),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(cat.name,
+                              size: 40,
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    cat.name,
                                     style: TextStyle(
-                                        fontWeight: FontWeight.w700,
-                                        color: inkColor)),
-                                Text(
-                                  limit > 0
-                                      ? '${rupiah(used)} / ${rupiah(limit)}'
-                                      : 'Terpakai ${rupiah(used)} \u2022 belum ada batas',
-                                  style:
-                                      TextStyle(color: mutedColor, fontSize: 12),
+                                      fontWeight: FontWeight.w700,
+                                      color: inkColor,
+                                    ),
+                                  ),
+                                  Text(
+                                    limit > 0
+                                        ? '${rupiah(used)} / ${rupiah(limit)}'
+                                        : 'Terpakai ${rupiah(used)} \u2022 belum ada batas',
+                                    style: TextStyle(
+                                      color: mutedColor,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            PopupMenuButton<String>(
+                              icon: Icon(
+                                Icons.more_vert_rounded,
+                                size: 20,
+                                color: mutedColor,
+                              ),
+                              onSelected: (value) {
+                                if (value == 'limit') {
+                                  _editCategoryLimit(context, c, cat);
+                                } else if (value == 'edit') {
+                                  _openCategoryForm(context, c, existing: cat);
+                                } else if (value == 'delete') {
+                                  _deleteCategory(context, c, cat);
+                                }
+                              },
+                              itemBuilder: (_) => const [
+                                PopupMenuItem(
+                                  value: 'limit',
+                                  child: Text('Atur batas anggaran'),
+                                ),
+                                PopupMenuItem(
+                                  value: 'edit',
+                                  child: Text('Edit nama, ikon & warna'),
+                                ),
+                                PopupMenuItem(
+                                  value: 'delete',
+                                  child: Text(
+                                    'Hapus kategori',
+                                    style: TextStyle(color: AppColors.red),
+                                  ),
                                 ),
                               ],
                             ),
-                          ),
-                          PopupMenuButton<String>(
-                            icon: Icon(Icons.more_vert_rounded,
-                                size: 20, color: mutedColor),
-                            onSelected: (value) {
-                              if (value == 'limit') {
-                                _editCategoryLimit(context, c, cat);
-                              } else if (value == 'edit') {
-                                _openCategoryForm(context, c, existing: cat);
-                              } else if (value == 'delete') {
-                                _deleteCategory(context, c, cat);
-                              }
-                            },
-                            itemBuilder: (_) => const [
-                              PopupMenuItem(
-                                value: 'limit',
-                                child: Text('Atur batas anggaran'),
-                              ),
-                              PopupMenuItem(
-                                value: 'edit',
-                                child: Text('Edit nama & ikon'),
-                              ),
-                              PopupMenuItem(
-                                value: 'delete',
-                                child: Text('Hapus kategori',
-                                    style: TextStyle(color: AppColors.red)),
-                              ),
-                            ],
-                          ),
+                          ],
+                        ),
+                        if (limit > 0) ...[
+                          const SizedBox(height: 10),
+                          BudgetBar(spent: used, limit: limit, height: 8),
                         ],
-                      ),
-                      if (limit > 0) ...[
-                        const SizedBox(height: 10),
-                        BudgetBar(spent: used, limit: limit, height: 8),
                       ],
-                    ],
-                  );
-                }),
+                    );
+                  },
+                ),
               ),
 
           // ---------------- Tabungan
@@ -732,18 +934,23 @@ class BudgetScreen extends StatelessWidget {
                   children: [
                     Icon(Icons.savings_rounded, color: Colors.white),
                     SizedBox(width: 8),
-                    Text('Kantong tabungan',
-                        style: TextStyle(color: Colors.white70, fontSize: 14)),
+                    Text(
+                      'Kantong tabungan',
+                      style: TextStyle(color: Colors.white70, fontSize: 14),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 8),
                 FittedBox(
                   fit: BoxFit.scaleDown,
-                  child: Text(rupiah(c.savingsBalance),
-                      style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 30,
-                          fontWeight: FontWeight.w800)),
+                  child: Text(
+                    rupiah(c.savingsBalance),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 30,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
                 ),
                 const SizedBox(height: 14),
                 Row(
@@ -752,8 +959,9 @@ class BudgetScreen extends StatelessWidget {
                       child: FilledButton.icon(
                         onPressed: () => _saving(context, c, 'in'),
                         style: FilledButton.styleFrom(
-                            backgroundColor: Colors.white,
-                            foregroundColor: AppColors.purple),
+                          backgroundColor: Colors.white,
+                          foregroundColor: AppColors.purple,
+                        ),
                         icon: const Icon(Icons.add_rounded),
                         label: const Text('Setor'),
                       ),
@@ -763,8 +971,9 @@ class BudgetScreen extends StatelessWidget {
                       child: FilledButton.icon(
                         onPressed: () => _saving(context, c, 'out'),
                         style: FilledButton.styleFrom(
-                            backgroundColor: Colors.white24,
-                            foregroundColor: Colors.white),
+                          backgroundColor: Colors.white24,
+                          foregroundColor: Colors.white,
+                        ),
                         icon: const Icon(Icons.remove_rounded),
                         label: const Text('Tarik'),
                       ),
@@ -792,6 +1001,131 @@ class BudgetScreen extends StatelessWidget {
           else
             for (final s in c.savings.take(30)) _SavingTile(item: s),
         ],
+      ),
+    );
+  }
+}
+
+class _GlassActionTile extends StatelessWidget {
+  final Color accent;
+  final IconData? icon;
+  final Color? colorSwatch;
+  final String label;
+  final VoidCallback onTap;
+
+  const _GlassActionTile({
+    required this.accent,
+    this.icon,
+    this.colorSwatch,
+    required this.label,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final inkColor = isDark ? Colors.white : AppColors.ink;
+    final radius = BorderRadius.circular(16);
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: radius,
+        onTap: () {
+          HapticFeedback.selectionClick();
+          onTap();
+        },
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+          decoration: BoxDecoration(
+            borderRadius: radius,
+            color: isDark
+                ? Colors.white.withValues(alpha: 0.06)
+                : Colors.white.withValues(alpha: 0.78),
+            border: Border.all(
+              color: isDark
+                  ? Colors.white.withValues(alpha: 0.16)
+                  : Colors.white.withValues(alpha: 0.92),
+            ),
+          ),
+          child: Row(
+            children: [
+              if (colorSwatch != null)
+                Container(
+                  width: 22,
+                  height: 22,
+                  decoration: BoxDecoration(
+                    color: colorSwatch,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.7),
+                      width: 1.5,
+                    ),
+                  ),
+                )
+              else
+                Icon(icon ?? Icons.category_rounded, color: accent, size: 22),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: inkColor,
+                  ),
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, size: 18, color: inkColor),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _BudgetGlassSheet extends StatelessWidget {
+  final Widget child;
+
+  const _BudgetGlassSheet({required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final radius = BorderRadius.circular(28);
+
+    return ClipRRect(
+      borderRadius: radius,
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(18, 12, 18, 20),
+          decoration: BoxDecoration(
+            borderRadius: radius,
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: isDark
+                  ? [
+                      const Color(0xFF1E2230).withValues(alpha: 0.9),
+                      const Color(0xFF141722).withValues(alpha: 0.85),
+                    ]
+                  : [
+                      Colors.white.withValues(alpha: 0.94),
+                      Colors.white.withValues(alpha: 0.84),
+                    ],
+            ),
+            border: Border.all(
+              color: isDark
+                  ? Colors.white.withValues(alpha: 0.22)
+                  : Colors.white.withValues(alpha: 0.95),
+            ),
+          ),
+          child: child,
+        ),
       ),
     );
   }
@@ -826,13 +1160,19 @@ class _SavingTile extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(item.note,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                        fontWeight: FontWeight.w700, color: inkColor)),
-                Text(dateLabel(item.date),
-                    style: TextStyle(color: mutedColor, fontSize: 12)),
+                Text(
+                  item.note,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    color: inkColor,
+                  ),
+                ),
+                Text(
+                  dateLabel(item.date),
+                  style: TextStyle(color: mutedColor, fontSize: 12),
+                ),
               ],
             ),
           ),
