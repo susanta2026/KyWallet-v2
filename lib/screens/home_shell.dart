@@ -49,11 +49,14 @@ class _HomeShellState extends State<HomeShell> {
     final c = context.watch<AppController>();
     final accent = accentColorAt(c.settings.accentColorIndex);
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final themeIcons = c.activeThemeIcons;
+    final themeSpec = c.activeThemeSpec;
 
     return Scaffold(
       extendBody: true,
       body: LiquidBackdrop(
         accentColor: accent,
+        secondaryColor: themeSpec.wallpaperBottomOrb,
         child: LiquidMenuSwitcher(
           currentIndex: _index,
           duration: const Duration(milliseconds: 280),
@@ -72,8 +75,8 @@ class _HomeShellState extends State<HomeShell> {
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(26),
                   color: isDark
-                      ? AppColors.darkCard.withValues(alpha: 0.78)
-                      : Colors.white.withValues(alpha: 0.82),
+                      ? themeSpec.darkCard.withValues(alpha: 0.80)
+                      : Colors.white.withValues(alpha: 0.84),
                   border: Border.all(
                     width: 1.3,
                     color: isDark
@@ -97,28 +100,43 @@ class _HomeShellState extends State<HomeShell> {
                   indicatorColor: accent.withValues(alpha: 0.22),
                   destinations: [
                     NavigationDestination(
-                      icon: const Icon(Icons.dashboard_outlined),
-                      selectedIcon: Icon(Icons.dashboard_rounded, color: accent),
+                      icon: Icon(themeIcons.dashboardOutlined),
+                      selectedIcon: Icon(
+                        themeIcons.dashboard,
+                        color: accent,
+                      ),
                       label: 'Beranda',
                     ),
                     NavigationDestination(
-                      icon: const Icon(Icons.swap_vert_rounded),
-                      selectedIcon: Icon(Icons.swap_vert_rounded, color: accent),
+                      icon: Icon(themeIcons.transactionsOutlined),
+                      selectedIcon: Icon(
+                        themeIcons.transactions,
+                        color: accent,
+                      ),
                       label: 'Transaksi',
                     ),
                     NavigationDestination(
-                      icon: const Icon(Icons.savings_outlined),
-                      selectedIcon: Icon(Icons.savings_rounded, color: accent),
+                      icon: Icon(themeIcons.budgetOutlined),
+                      selectedIcon: Icon(
+                        themeIcons.budget,
+                        color: accent,
+                      ),
                       label: 'Anggaran',
                     ),
                     NavigationDestination(
-                      icon: const Icon(Icons.pie_chart_outline_rounded),
-                      selectedIcon: Icon(Icons.pie_chart_rounded, color: accent),
+                      icon: Icon(themeIcons.reportOutlined),
+                      selectedIcon: Icon(
+                        themeIcons.report,
+                        color: accent,
+                      ),
                       label: 'Laporan',
                     ),
                     NavigationDestination(
-                      icon: const Icon(Icons.settings_outlined),
-                      selectedIcon: Icon(Icons.settings_rounded, color: accent),
+                      icon: Icon(themeIcons.settingsOutlined),
+                      selectedIcon: Icon(
+                        themeIcons.settings,
+                        color: accent,
+                      ),
                       label: 'Pengaturan',
                     ),
                   ],
