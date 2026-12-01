@@ -406,7 +406,7 @@ class DatabaseService {
     });
   }
 
-  Future> getClosings() async { 
+Future> getClosings (String, int) async {
     final d = await db;
     final rows = await d.query('month_closings');
     return {for (final r in rows) r['month'] as String: r['surplus'] as int};
