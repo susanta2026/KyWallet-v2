@@ -877,7 +877,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final inkColor = isDark ? Colors.white : AppColors.ink;
     final mutedColor = isDark ? Colors.white60 : AppColors.muted;
     final accent = accentColorAt(c.settings.accentColorIndex);
+    final themeSpec = c.activeThemeSpec;
     final themeIcons = c.activeThemeIcons;
+    final mainGradient = themedMainGradient(themeSpec, c.settings.accentColorIndex);
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -944,7 +946,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     width: 44,
                     height: 44,
                     decoration: BoxDecoration(
-                      gradient: mainGradientFor(c.settings.accentColorIndex),
+                      gradient: mainGradient,
                       borderRadius: BorderRadius.circular(14),
                     ),
                     child: Icon(
