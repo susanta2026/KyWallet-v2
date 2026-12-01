@@ -1,4 +1,7 @@
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../controllers/app_controller.dart';
@@ -7,7 +10,9 @@ import '../theme/app_theme.dart';
 import '../utils/formatters.dart';
 import '../utils/icons.dart';
 import '../widgets/account_sheet.dart';
+import '../widgets/category_style_picker.dart';
 import '../widgets/common.dart';
+import '../widgets/liquid_motion_glass.dart';
 
 /// Pengaturan: tampilan, siklus anggaran, manajemen dompet/akun, dan kategori.
 class SettingsScreen extends StatefulWidget {
@@ -22,14 +27,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _openCategorySheet([Category? existing]) {
     final type = _tab == 'income' ? 'income' : 'expense';
-    final isDark = Theme.of(context).brightness == Brightness.dark;
     return showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: isDark ? AppColors.darkCard : Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
+      backgroundColor: Colors.transparent,
       builder: (ctx) => Padding(
         padding: EdgeInsets.only(bottom: MediaQuery.of(ctx).viewInsets.bottom),
         child: _CategorySheet(existing: existing, type: type),
@@ -83,8 +84,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final now = DateTime.now();
     final initialRange = DateTimeRange(
       start: c.settings.customStartDate ?? c.activePeriod.start,
-      end: c.settings.customEndDate ??
-          DateTime(now.year, now.month, now.day),
+      end: c.settings.customEndDate ?? DateTime(now.year, now.month, now.day),
     );
     final picked = await showDateRangePicker(
       context: context,
@@ -114,6 +114,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  Future<void> _copySummary(AppController c) async {
+    final accounts = [
+      for (final type in AccountType.all) ...c.activeAccountsByType(type),
+    ];
+    final totalBalance = accounts.fold<int>(0, (sum, a) => sum + a.balance);
+    final incCount = c.activeCategories('income').length;
+    final expCount = c.activeCategories('expense').length;
+    final period = c.periodLabel(c.selectedMonth);
+
+    final text = [
+      'KyWallet v2.0.0 — Ringkasan Offline',
+      'Periode aktif: $period',
+      'Dompet aktif: ${accounts.length} (Total: ${rupiah(totalBalance)})',
+      'Kategori: $incCount pemasukan, $expCount pengeluaran',
+    ].join('\n');
+
+    await Clipboard.setData(ClipboardData(text: text));
+    if (mounted) {
+      showMessage(context, 'Ringkasan data disalin ke clipboard');
+    }
+  }
+
   Widget _buildGeneralTab(AppController c) {
     final s = c.settings;
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -121,19 +143,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final mutedColor = isDark ? Colors.white60 : AppColors.muted;
     final accent = accentColorAt(s.accentColorIndex);
 
+    final accounts = [
+      for (final type in AccountType.all) ...c.activeAccountsByType(type),
+    ];
+    final totalBalance = accounts.fold<int>(0, (sum, a) => sum + a.balance);
+    final incCount = c.activeCategories('income').length;
+    final expCount = c.activeCategories('expense').length;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SectionTitle('Tampilan & Tema'),
-        Panel(
+        ThickLiquidGlass(
+          tintColor: accent,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Mode tema',
-                  style: TextStyle(
-                      fontWeight: FontWeight.w700,
-                      fontSize: 14,
-                      color: inkColor)),
+              Text(
+                'Mode tema',
+                style: TextStyle(
+                  fontWeight: FontWeight.w700,
+                  fontSize: 14,
+                  color: inkColor,
+                ),
+              ),
               const SizedBox(height: 10),
               SizedBox(
                 width: double.infinity,
@@ -157,25 +190,31 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                   ],
                   selected: {s.themeMode},
-                  onSelectionChanged: (v) =>
-                      c.updateSettings(s.copyWith(themeMode: v.first)),
+                  onSelectionChanged: (v) {
+                    HapticFeedback.selectionClick();
+                    c.updateSettings(s.copyWith(themeMode: v.first));
+                  },
                 ),
               ),
               const SizedBox(height: 18),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text('Warna aksen',
-                      style: TextStyle(
-                          fontWeight: FontWeight.w700,
-                          fontSize: 14,
-                          color: inkColor)),
+                  Text(
+                    'Warna aksen',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14,
+                      color: inkColor,
+                    ),
+                  ),
                   Text(
                     accentChoiceAt(s.accentColorIndex).name,
                     style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: accent),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: accent,
+                    ),
                   ),
                 ],
               ),
@@ -185,7 +224,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 runSpacing: 12,
                 children: [
                   for (var i = 0; i < kAccentChoices.length; i++)
-                    GestureDetector(
+                    LiquidPressEffect(
+                      borderRadius: 99,
+                      pressedScale: 0.90,
                       onTap: () =>
                           c.updateSettings(s.copyWith(accentColorIndex: i)),
                       child: AnimatedContainer(
@@ -198,23 +239,26 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           border: Border.all(
                             color: i == s.accentColorIndex
                                 ? inkColor
-                                : Colors.transparent,
-                            width: 3,
+                                : Colors.white.withValues(alpha: 0.45),
+                            width: i == s.accentColorIndex ? 3 : 1.2,
                           ),
                           boxShadow: i == s.accentColorIndex
                               ? [
                                   BoxShadow(
                                     color: kAccentChoices[i]
                                         .color
-                                        .withValues(alpha: 0.45),
-                                    blurRadius: 8,
-                                  )
+                                        .withValues(alpha: 0.5),
+                                    blurRadius: 10,
+                                  ),
                                 ]
                               : null,
                         ),
                         child: i == s.accentColorIndex
-                            ? const Icon(Icons.check_rounded,
-                                color: Colors.white, size: 18)
+                            ? const Icon(
+                                Icons.check_rounded,
+                                color: Colors.white,
+                                size: 18,
+                              )
                             : null,
                       ),
                     ),
@@ -223,8 +267,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ],
           ),
         ),
+
         const SectionTitle('Siklus & Peringatan Anggaran'),
-        Panel(
+        ThickLiquidGlass(
+          tintColor: accent,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -234,9 +280,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Mulai siklus setiap tanggal',
-                            style: TextStyle(
-                                fontWeight: FontWeight.w700, color: inkColor)),
+                        Text(
+                          'Mulai siklus setiap tanggal',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: inkColor,
+                          ),
+                        ),
                         const SizedBox(height: 2),
                         Text(
                           s.useCustomRange
@@ -253,10 +303,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     value: s.budgetStartDay,
                     items: [
                       for (int d = 1; d <= 28; d++)
-                        DropdownMenuItem(value: d, child: Text('Tgl $d'))
+                        DropdownMenuItem(value: d, child: Text('Tgl $d')),
                     ],
                     onChanged: (v) {
-                      if (v != null) c.setBudgetStartDay(v);
+                      if (v != null) {
+                        HapticFeedback.selectionClick();
+                        c.setBudgetStartDay(v);
+                      }
                     },
                   ),
                 ],
@@ -268,9 +321,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Rentang tanggal kustom',
-                            style: TextStyle(
-                                fontWeight: FontWeight.w700, color: inkColor)),
+                        Text(
+                          'Rentang tanggal kustom',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: inkColor,
+                          ),
+                        ),
                         const SizedBox(height: 2),
                         Text(
                           s.useCustomRange
@@ -283,11 +340,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                   if (s.useCustomRange)
                     TextButton(
-                      onPressed: () => c.clearCustomDateRange(),
+                      onPressed: () {
+                        HapticFeedback.lightImpact();
+                        c.clearCustomDateRange();
+                      },
                       child: const Text('Nonaktifkan'),
                     ),
                   OutlinedButton(
-                    onPressed: () => _pickCustomRange(c),
+                    onPressed: () {
+                      HapticFeedback.lightImpact();
+                      _pickCustomRange(c);
+                    },
                     child: Text(s.useCustomRange ? 'Ubah' : 'Pilih'),
                   ),
                 ],
@@ -296,13 +359,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Text('Batas peringatan anggaran',
-                      style: TextStyle(
-                          fontWeight: FontWeight.w700, color: inkColor)),
+                  Text(
+                    'Batas peringatan anggaran',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: inkColor,
+                    ),
+                  ),
                   Text(
                     '${s.budgetAlertPercent}%',
                     style: TextStyle(
-                        fontWeight: FontWeight.w800, color: accent),
+                      fontWeight: FontWeight.w800,
+                      color: accent,
+                    ),
                   ),
                 ],
               ),
@@ -322,8 +391,107 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ],
           ),
         ),
+
+        const SectionTitle('Akses Cepat & Manajemen Data'),
+        ThickLiquidGlass(
+          tintColor: accent,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: _QuickStatPill(
+                      label: 'Dompet Aktif',
+                      value: '${accounts.length}',
+                      accent: accent,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: _QuickStatPill(
+                      label: 'Kategori',
+                      value: '${incCount + expCount}',
+                      accent: accent,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(16),
+                  color: accent.withValues(alpha: isDark ? 0.16 : 0.10),
+                  border: Border.all(color: accent.withValues(alpha: 0.30)),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Total Saldo Dompet',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: mutedColor,
+                      ),
+                    ),
+                    Text(
+                      rupiah(totalBalance),
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
+                        color: inkColor,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () {
+                        HapticFeedback.lightImpact();
+                        showAccountSheet(context);
+                      },
+                      icon: const Icon(Icons.account_balance_wallet_rounded,
+                          size: 18),
+                      label: const Text('Tambah Dompet'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () {
+                        HapticFeedback.lightImpact();
+                        setState(() => _tab = 'expense');
+                        _openCategorySheet();
+                      },
+                      icon: const Icon(Icons.add_box_rounded, size: 18),
+                      label: const Text('Tambah Kategori'),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: () => _copySummary(c),
+                  icon: const Icon(Icons.content_copy_rounded, size: 18),
+                  label: const Text('Salin Ringkasan Data Offline'),
+                ),
+              ),
+            ],
+          ),
+        ),
+
         const SectionTitle('Preferensi Lainnya'),
-        Panel(
+        ThickLiquidGlass(
+          tintColor: accent,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -333,12 +501,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Halaman awal saat dibuka',
-                            style: TextStyle(
-                                fontWeight: FontWeight.w700, color: inkColor)),
+                        Text(
+                          'Halaman awal saat dibuka',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: inkColor,
+                          ),
+                        ),
                         const SizedBox(height: 2),
-                        Text('Tab utama yang langsung tampil',
-                            style: TextStyle(fontSize: 12, color: mutedColor)),
+                        Text(
+                          'Tab utama yang langsung tampil',
+                          style: TextStyle(fontSize: 12, color: mutedColor),
+                        ),
                       ],
                     ),
                   ),
@@ -352,6 +526,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ],
                     onChanged: (v) {
                       if (v != null) {
+                        HapticFeedback.selectionClick();
                         c.updateSettings(s.copyWith(defaultTabIndex: v));
                       }
                     },
@@ -374,9 +549,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final c = context.watch<AppController>();
+  Widget _buildTabContent(AppController c) {
     final isGeneral = _tab == 'general';
     final isAccount = _tab == 'account';
     final cats = (isGeneral || isAccount)
@@ -388,24 +561,215 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final mutedColor = isDark ? Colors.white60 : AppColors.muted;
     final accent = accentColorAt(c.settings.accentColorIndex);
 
+    if (isGeneral) {
+      return _buildGeneralTab(c);
+    }
+
+    if (isAccount) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (final type in AccountType.all) ...[
+            if (c.activeAccountsByType(type).isNotEmpty) ...[
+              Padding(
+                padding: const EdgeInsets.fromLTRB(4, 6, 4, 8),
+                child: Text(
+                  AccountType.label(type),
+                  style: TextStyle(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13,
+                    color: mutedColor,
+                  ),
+                ),
+              ),
+              for (final acc in c.activeAccountsByType(type))
+                ThickLiquidGlass(
+                  tintColor: acc.colorValue,
+                  margin: const EdgeInsets.only(bottom: 10),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  onTap: () => showAccountSheet(context, existing: acc),
+                  child: Row(
+                    children: [
+                      CategoryAvatar(
+                        icon: acc.icon,
+                        color: acc.colorValue,
+                        size: 42,
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              acc.name,
+                              style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                color: inkColor,
+                              ),
+                            ),
+                            Text(
+                              rupiah(acc.balance),
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: acc.balance < 0
+                                    ? AppColors.red
+                                    : mutedColor,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Ubah',
+                        onPressed: () {
+                          HapticFeedback.lightImpact();
+                          showAccountSheet(context, existing: acc);
+                        },
+                        icon: const Icon(
+                          Icons.edit_rounded,
+                          color: AppColors.blue,
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Hapus',
+                        onPressed: () {
+                          HapticFeedback.lightImpact();
+                          _deleteAccount(acc);
+                        },
+                        icon: const Icon(
+                          Icons.delete_outline_rounded,
+                          color: AppColors.red,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ],
+        ],
+      );
+    }
+
+    if (cats.isEmpty) {
+      return ThickLiquidGlass(
+        tintColor: accent,
+        child: const EmptyState(
+          icon: Icons.category_rounded,
+          text: 'Belum ada kategori. Ketuk tombol Kategori untuk menambah.',
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final cat in cats)
+          ThickLiquidGlass(
+            tintColor: cat.colorValue,
+            margin: const EdgeInsets.only(bottom: 10),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            onTap: () => _openCategorySheet(cat),
+            child: Row(
+              children: [
+                CategoryAvatar(
+                  icon: cat.iconData,
+                  color: cat.colorValue,
+                  size: 42,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    cat.name,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      color: inkColor,
+                    ),
+                  ),
+                ),
+                IconButton(
+                  tooltip: 'Ubah',
+                  onPressed: () {
+                    HapticFeedback.lightImpact();
+                    _openCategorySheet(cat);
+                  },
+                  icon: const Icon(Icons.edit_rounded, color: AppColors.blue),
+                ),
+                IconButton(
+                  tooltip: 'Hapus',
+                  onPressed: () {
+                    HapticFeedback.lightImpact();
+                    _deleteCategory(cat);
+                  },
+                  icon: const Icon(
+                    Icons.delete_outline_rounded,
+                    color: AppColors.red,
+                  ),
+                ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
+  int get _subTabIndex {
+    switch (_tab) {
+      case 'account':
+        return 1;
+      case 'income':
+        return 2;
+      case 'expense':
+        return 3;
+      default:
+        return 0;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.watch<AppController>();
+    final isGeneral = _tab == 'general';
+    final isAccount = _tab == 'account';
+
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final inkColor = isDark ? Colors.white : AppColors.ink;
+    final mutedColor = isDark ? Colors.white60 : AppColors.muted;
+    final accent = accentColorAt(c.settings.accentColorIndex);
+
     return Scaffold(
       backgroundColor: Colors.transparent,
       floatingActionButton: isGeneral
           ? null
-          : FloatingActionButton.extended(
-              onPressed: () =>
-                  isAccount ? showAccountSheet(context) : _openCategorySheet(),
-              backgroundColor: accent,
-              foregroundColor: Colors.white,
-              icon: const Icon(Icons.add_rounded),
-              label: Text(isAccount ? 'Dompet' : 'Kategori'),
+          : Padding(
+              padding: const EdgeInsets.only(bottom: 72),
+              child: LiquidPressEffect(
+                borderRadius: 28,
+                onTap: () => isAccount
+                    ? showAccountSheet(context)
+                    : _openCategorySheet(),
+                child: FloatingActionButton.extended(
+                  onPressed: isAccount
+                      ? () => showAccountSheet(context)
+                      : _openCategorySheet,
+                  backgroundColor: accent,
+                  foregroundColor: Colors.white,
+                  icon: const Icon(Icons.add_rounded),
+                  label: Text(isAccount ? 'Dompet' : 'Kategori'),
+                ),
+              ),
             ),
       body: SafeArea(
         child: ListView(
-          padding: EdgeInsets.fromLTRB(20, 14, 20, isGeneral ? 28 : 90),
+          padding: EdgeInsets.fromLTRB(20, 14, 20, isGeneral ? 105 : 155),
           children: [
-            const PageTitle('Pengaturan',
-                subtitle: 'Tema, siklus anggaran, dompet & kategori'),
+            const PageTitle(
+              'Pengaturan',
+              subtitle: 'Tema, siklus anggaran, dompet & kategori',
+            ),
             SizedBox(
               width: double.infinity,
               child: SegmentedButton<String>(
@@ -417,116 +781,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ButtonSegment<String>(value: 'expense', label: Text('Keluar')),
                 ],
                 selected: {_tab},
-                onSelectionChanged: (s) => setState(() => _tab = s.first),
+                onSelectionChanged: (s) {
+                  HapticFeedback.selectionClick();
+                  setState(() => _tab = s.first);
+                },
               ),
             ),
             const SizedBox(height: 14),
-            if (isGeneral)
-              _buildGeneralTab(c)
-            else if (isAccount) ...[
-              for (final type in AccountType.all) ...[
-                if (c.activeAccountsByType(type).isNotEmpty) ...[
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(4, 6, 4, 8),
-                    child: Text(
-                      AccountType.label(type),
-                      style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 13,
-                        color: mutedColor,
-                      ),
-                    ),
-                  ),
-                  for (final acc in c.activeAccountsByType(type))
-                    Panel(
-                      margin: const EdgeInsets.only(bottom: 10),
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 8),
-                      child: Row(
-                        children: [
-                          CategoryAvatar(
-                              icon: acc.icon, color: acc.colorValue, size: 42),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(acc.name,
-                                    style: TextStyle(
-                                        fontWeight: FontWeight.w700,
-                                        color: inkColor)),
-                                Text(
-                                  rupiah(acc.balance),
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w600,
-                                    color: acc.balance < 0
-                                        ? AppColors.red
-                                        : mutedColor,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                          IconButton(
-                            tooltip: 'Ubah',
-                            onPressed: () =>
-                                showAccountSheet(context, existing: acc),
-                            icon: const Icon(Icons.edit_rounded,
-                                color: AppColors.blue),
-                          ),
-                          IconButton(
-                            tooltip: 'Hapus',
-                            onPressed: () => _deleteAccount(acc),
-                            icon: const Icon(Icons.delete_outline_rounded,
-                                color: AppColors.red),
-                          ),
-                        ],
-                      ),
-                    ),
-                ],
-              ],
-            ] else if (cats.isEmpty)
-              const Panel(
-                child: EmptyState(
-                  icon: Icons.category_rounded,
-                  text:
-                      'Belum ada kategori. Ketuk tombol Kategori untuk menambah.',
-                ),
-              )
-            else
-              for (final cat in cats)
-                Panel(
-                  margin: const EdgeInsets.only(bottom: 10),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                  child: Row(
-                    children: [
-                      CategoryAvatar(
-                          icon: cat.iconData, color: cat.colorValue, size: 42),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Text(cat.name,
-                            style: TextStyle(
-                                fontWeight: FontWeight.w700, color: inkColor)),
-                      ),
-                      IconButton(
-                        tooltip: 'Ubah',
-                        onPressed: () => _openCategorySheet(cat),
-                        icon: const Icon(Icons.edit_rounded,
-                            color: AppColors.blue),
-                      ),
-                      IconButton(
-                        tooltip: 'Hapus',
-                        onPressed: () => _deleteCategory(cat),
-                        icon: const Icon(Icons.delete_outline_rounded,
-                            color: AppColors.red),
-                      ),
-                    ],
-                  ),
-                ),
+            LiquidMenuSwitcher(
+              currentIndex: _subTabIndex,
+              duration: const Duration(milliseconds: 240),
+              child: KeyedSubtree(
+                key: ValueKey<String>('settings_$_tab'),
+                child: _buildTabContent(c),
+              ),
+            ),
             const SectionTitle('Tentang'),
-            Panel(
+            ThickLiquidGlass(
+              tintColor: accent,
               child: Row(
                 children: [
                   Container(
@@ -536,19 +808,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       gradient: mainGradientFor(c.settings.accentColorIndex),
                       borderRadius: BorderRadius.circular(14),
                     ),
-                    child: const Icon(Icons.account_balance_wallet_rounded,
-                        color: Colors.white),
+                    child: const Icon(
+                      Icons.account_balance_wallet_rounded,
+                      color: Colors.white,
+                    ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('KyWallet v2.0.0',
-                            style: TextStyle(
-                                fontWeight: FontWeight.w800, color: inkColor)),
-                        Text('Seluruh data tersimpan offline di perangkat ini.',
-                            style: TextStyle(color: mutedColor, fontSize: 12)),
+                        Text(
+                          'KyWallet v2.0.0',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w800,
+                            color: inkColor,
+                          ),
+                        ),
+                        Text(
+                          'Seluruh data tersimpan offline di perangkat ini.',
+                          style: TextStyle(color: mutedColor, fontSize: 12),
+                        ),
                       ],
                     ),
                   ),
@@ -557,6 +837,58 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _QuickStatPill extends StatelessWidget {
+  final String label;
+  final String value;
+  final Color accent;
+
+  const _QuickStatPill({
+    required this.label,
+    required this.value,
+    required this.accent,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final inkColor = isDark ? Colors.white : AppColors.ink;
+    final mutedColor = isDark ? Colors.white60 : AppColors.muted;
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(16),
+        color: isDark
+            ? Colors.white.withValues(alpha: 0.06)
+            : Colors.white.withValues(alpha: 0.72),
+        border: Border.all(
+          color: isDark
+              ? Colors.white.withValues(alpha: 0.16)
+              : Colors.white.withValues(alpha: 0.92),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: TextStyle(fontSize: 11, color: mutedColor),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 16,
+              fontWeight: FontWeight.w800,
+              color: inkColor,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -601,9 +933,11 @@ class _CategorySheetState extends State<_CategorySheet> {
       showMessage(context, 'Nama kategori tidak boleh kosong.', error: true);
       return;
     }
-    final duplicate = controller.activeCategories(_type).any((c) =>
-        c.name.toLowerCase() == name.toLowerCase() &&
-        c.id != widget.existing?.id);
+    final duplicate = controller.activeCategories(_type).any(
+          (c) =>
+              c.name.toLowerCase() == name.toLowerCase() &&
+              c.id != widget.existing?.id,
+        );
     if (duplicate) {
       showMessage(context, 'Kategori "$name" sudah ada.', error: true);
       return;
@@ -631,124 +965,316 @@ class _CategorySheetState extends State<_CategorySheet> {
     final editing = widget.existing != null;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final inkColor = isDark ? Colors.white : AppColors.ink;
+    final mutedColor = isDark ? Colors.white60 : AppColors.muted;
     final accent = accentColorAt(
-        context.watch<AppController>().settings.accentColorIndex);
+      context.watch<AppController>().settings.accentColorIndex,
+    );
 
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(20, 20, 20, 20),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              CategoryAvatar(icon: iconAt(_icon), color: color, size: 52),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Text(editing ? 'Ubah kategori' : 'Kategori baru',
-                    style: TextStyle(
-                        fontSize: 20,
-                        fontWeight: FontWeight.w800,
-                        color: inkColor)),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          TextField(
-            controller: _name,
-            textCapitalization: TextCapitalization.words,
-            maxLength: 24,
-            decoration: const InputDecoration(
-              labelText: 'Nama kategori',
-              border: OutlineInputBorder(),
+    return ClipRRect(
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 22, sigmaY: 22),
+        child: Container(
+          decoration: BoxDecoration(
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: isDark
+                  ? [
+                      const Color(0xFF1F2434).withValues(alpha: 0.90),
+                      const Color(0xFF131622).withValues(alpha: 0.86),
+                    ]
+                  : [
+                      Colors.white.withValues(alpha: 0.92),
+                      Colors.white.withValues(alpha: 0.82),
+                    ],
+            ),
+            border: Border.all(
+              color: isDark
+                  ? Colors.white.withValues(alpha: 0.25)
+                  : Colors.white.withValues(alpha: 0.96),
             ),
           ),
-          if (!editing) ...[
-            const SizedBox(height: 4),
-            SizedBox(
-              width: double.infinity,
-              child: SegmentedButton<String>(
-                showSelectedIcon: false,
-                segments: const [
-                  ButtonSegment<String>(
-                      value: 'income', label: Text('Pemasukan')),
-                  ButtonSegment<String>(
-                      value: 'expense', label: Text('Pengeluaran')),
-                ],
-                selected: {_type},
-                onSelectionChanged: (s) => setState(() => _type = s.first),
-              ),
-            ),
-          ],
-          const SizedBox(height: 16),
-          Text('Ikon',
-              style: TextStyle(fontWeight: FontWeight.w700, color: inkColor)),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: [
-              for (var i = 0; i < kCategoryIcons.length; i++)
-                GestureDetector(
-                  onTap: () => setState(() => _icon = i),
-                  child: Container(
-                    width: 44,
-                    height: 44,
-                    decoration: BoxDecoration(
-                      color:
-                          i == _icon ? color : color.withValues(alpha: 0.10),
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                    child: Icon(kCategoryIcons[i],
-                        color: i == _icon ? Colors.white : color, size: 22),
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Text('Warna',
-              style: TextStyle(fontWeight: FontWeight.w700, color: inkColor)),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 10,
-            runSpacing: 10,
-            children: [
-              for (var i = 0; i < kCategoryColors.length; i++)
-                GestureDetector(
-                  onTap: () => setState(() => _color = i),
-                  child: Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      color: kCategoryColors[i],
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: i == _color ? inkColor : Colors.transparent,
-                        width: 3,
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    CategoryAvatar(icon: iconAt(_icon), color: color, size: 52),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Text(
+                        editing ? 'Ubah kategori' : 'Kategori baru',
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                          color: inkColor,
+                        ),
                       ),
                     ),
-                    child: i == _color
-                        ? const Icon(Icons.check_rounded,
-                            color: Colors.white, size: 18)
-                        : null,
+                  ],
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: _name,
+                  textCapitalization: TextCapitalization.words,
+                  maxLength: 24,
+                  decoration: InputDecoration(
+                    labelText: 'Nama kategori',
+                    filled: true,
+                    fillColor: isDark
+                        ? Colors.white.withValues(alpha: 0.06)
+                        : Colors.white.withValues(alpha: 0.85),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(16),
+                    ),
                   ),
                 ),
-            ],
-          ),
-          const SizedBox(height: 20),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton.icon(
-              onPressed: _save,
-              style: FilledButton.styleFrom(
-                backgroundColor: accent,
-                padding: const EdgeInsets.symmetric(vertical: 14),
-              ),
-              icon: const Icon(Icons.check_rounded),
-              label: Text(editing ? 'Simpan perubahan' : 'Tambah kategori'),
+                if (!editing) ...[
+                  const SizedBox(height: 4),
+                  SizedBox(
+                    width: double.infinity,
+                    child: SegmentedButton<String>(
+                      showSelectedIcon: false,
+                      segments: const [
+                        ButtonSegment<String>(
+                          value: 'income',
+                          label: Text('Pemasukan'),
+                        ),
+                        ButtonSegment<String>(
+                          value: 'expense',
+                          label: Text('Pengeluaran'),
+                        ),
+                      ],
+                      selected: {_type},
+                      onSelectionChanged: (s) {
+                        HapticFeedback.selectionClick();
+                        setState(() => _type = s.first);
+                      },
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    Expanded(
+                      child: LiquidPressEffect(
+                        borderRadius: 16,
+                        onTap: () async {
+                          final picked = await showLiquidCategoryIconSheet(
+                            context: context,
+                            selectedIconIndex: _icon,
+                            accentColor: color,
+                          );
+                          if (picked != null && mounted) {
+                            setState(() => _icon = picked);
+                          }
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 12,
+                          ),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(16),
+                            color: isDark
+                                ? Colors.white.withValues(alpha: 0.07)
+                                : Colors.white.withValues(alpha: 0.82),
+                            border: Border.all(
+                              color: isDark
+                                  ? Colors.white.withValues(alpha: 0.20)
+                                  : Colors.white.withValues(alpha: 0.95),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Icon(iconAt(_icon), color: color, size: 22),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  'Logo Diperluas',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: inkColor,
+                                  ),
+                                ),
+                              ),
+                              Icon(
+                                Icons.chevron_right_rounded,
+                                size: 18,
+                                color: mutedColor,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: LiquidPressEffect(
+                        borderRadius: 16,
+                        onTap: () async {
+                          final picked = await showLiquidFlexibleColorSheet(
+                            context: context,
+                            selectedColorIndex: _color,
+                            previewIcon: iconAt(_icon),
+                          );
+                          if (picked != null && mounted) {
+                            setState(() => _color = picked);
+                          }
+                        },
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 12,
+                          ),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(16),
+                            color: isDark
+                                ? Colors.white.withValues(alpha: 0.07)
+                                : Colors.white.withValues(alpha: 0.82),
+                            border: Border.all(
+                              color: isDark
+                                  ? Colors.white.withValues(alpha: 0.20)
+                                  : Colors.white.withValues(alpha: 0.95),
+                            ),
+                          ),
+                          child: Row(
+                            children: [
+                              Container(
+                                width: 20,
+                                height: 20,
+                                decoration: BoxDecoration(
+                                  color: color,
+                                  shape: BoxShape.circle,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  'Warna Fleksibel',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: inkColor,
+                                  ),
+                                ),
+                              ),
+                              Icon(
+                                Icons.chevron_right_rounded,
+                                size: 18,
+                                color: mutedColor,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                Text(
+                  'Ikon Cepat',
+                  style: TextStyle(fontWeight: FontWeight.w700, color: inkColor),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: [
+                    for (var i = 0; i < kCategoryIcons.length; i++)
+                      LiquidPressEffect(
+                        borderRadius: 14,
+                        pressedScale: 0.92,
+                        onTap: () => setState(() => _icon = i),
+                        child: Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            color: i == _icon
+                                ? color
+                                : color.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Icon(
+                            kCategoryIcons[i],
+                            color: i == _icon ? Colors.white : color,
+                            size: 22,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  'Warna Cepat',
+                  style: TextStyle(fontWeight: FontWeight.w700, color: inkColor),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 10,
+                  runSpacing: 10,
+                  children: [
+                    for (var i = 0; i < kCategoryColors.length; i++)
+                      LiquidPressEffect(
+                        borderRadius: 99,
+                        pressedScale: 0.90,
+                        onTap: () => setState(() => _color = i),
+                        child: Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: kCategoryColors[i],
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: i == _color
+                                  ? inkColor
+                                  : Colors.white.withValues(alpha: 0.4),
+                              width: i == _color ? 3 : 1,
+                            ),
+                          ),
+                          child: i == _color
+                              ? const Icon(
+                                  Icons.check_rounded,
+                                  color: Colors.white,
+                                  size: 18,
+                                )
+                              : null,
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 20),
+                SizedBox(
+                  width: double.infinity,
+                  child: FilledButton.icon(
+                    onPressed: () {
+                      HapticFeedback.lightImpact();
+                      _save();
+                    },
+                    style: FilledButton.styleFrom(
+                      backgroundColor: accent,
+                      padding: const EdgeInsets.symmetric(vertical: 14),
+                    ),
+                    icon: const Icon(Icons.check_rounded),
+                    label: Text(
+                      editing ? 'Simpan perubahan' : 'Tambah kategori',
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
-        ],
+        ),
       ),
     );
   }
