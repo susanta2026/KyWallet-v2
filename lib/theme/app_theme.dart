@@ -634,4 +634,3 @@ Color budgetColor(double ratio, {double warningRatio = 0.8}) {
   if (ratio >= warningRatio) return AppColors.yellow;
   return AppColors.green;
 }
-```[cite: 1]
