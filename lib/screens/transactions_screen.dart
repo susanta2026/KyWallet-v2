@@ -27,6 +27,10 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
   Future<void> _chooseType() async {
     final c = context.read<AppController>();
     final themeIcons = c.activeThemeIcons;
+    final themeSpec = c.activeThemeSpec;
+    final mainGradient = themedMainGradient(themeSpec, c.settings.accentColorIndex);
+    final incomeGradient = themedIncomeGradient(themeSpec);
+    final expenseGradient = themedExpenseGradient(themeSpec);
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final sheetBg = isDark ? AppColors.darkCard : Colors.white;
     final inkColor = isDark ? Colors.white : AppColors.ink;
@@ -53,7 +57,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                 children: [
                   Expanded(
                     child: Panel(
-                      gradient: kIncomeGradient,
+                      gradient: incomeGradient,
                       onTap: () => Navigator.pop(ctx, 'income'),
                       padding: const EdgeInsets.symmetric(vertical: 18),
                       child: Column(
@@ -73,7 +77,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Panel(
-                      gradient: kExpenseGradient,
+                      gradient: expenseGradient,
                       onTap: () => Navigator.pop(ctx, 'expense'),
                       padding: const EdgeInsets.symmetric(vertical: 18),
                       child: Column(
@@ -93,7 +97,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                   const SizedBox(width: 10),
                   Expanded(
                     child: Panel(
-                      gradient: mainGradientFor(c.settings.accentColorIndex),
+                      gradient: mainGradient,
                       onTap: () => Navigator.pop(ctx, 'transfer'),
                       padding: const EdgeInsets.symmetric(vertical: 18),
                       child: Column(
@@ -132,7 +136,10 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final mutedColor = isDark ? Colors.white60 : AppColors.muted;
     final accent = accentColorAt(c.settings.accentColorIndex);
+    final themeSpec = c.activeThemeSpec;
     final themeIcons = c.activeThemeIcons;
+    final incomeGradient = themedIncomeGradient(themeSpec);
+    final expenseGradient = themedExpenseGradient(themeSpec);
 
     final children = <Widget>[];
     DateTime? last;
@@ -174,7 +181,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                   child: _Total(
                     label: 'Pemasukan',
                     value: c.totalOf(month, 'income'),
-                    gradient: kIncomeGradient,
+                    gradient: incomeGradient,
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -182,7 +189,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                   child: _Total(
                     label: 'Pengeluaran',
                     value: c.totalOf(month, 'expense'),
-                    gradient: kExpenseGradient,
+                    gradient: expenseGradient,
                   ),
                 ),
               ],
