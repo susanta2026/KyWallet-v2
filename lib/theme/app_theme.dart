@@ -11,8 +11,46 @@ class AppColors {
   static const Color yellow = Color(0xFFF5B301);
   static const Color red = Color(0xFFEF4444);
   static const Color bg = Color(0xFFF5F3FF);
+  static const Color darkBg = Color(0xFF110F1F);
+  static const Color darkCard = Color(0xFF1B1830);
   static const Color ink = Color(0xFF1F1B3A);
   static const Color muted = Color(0xFF7C7A96);
+}
+
+class AccentChoice {
+  final String name;
+  final Color color;
+  final Color secondary;
+
+  const AccentChoice(this.name, this.color, this.secondary);
+}
+
+const List<AccentChoice> kAccentChoices = [
+  AccentChoice('Ungu', AppColors.purple, AppColors.blue),
+  AccentChoice('Biru', AppColors.blue, AppColors.teal),
+  AccentChoice('Toska', AppColors.teal, AppColors.green),
+  AccentChoice('Pink', AppColors.pink, AppColors.purple),
+  AccentChoice('Oranye', AppColors.orange, AppColors.pink),
+  AccentChoice('Hijau', AppColors.green, AppColors.teal),
+  AccentChoice('Merah', AppColors.red, AppColors.orange),
+];
+
+AccentChoice accentChoiceAt(int index) {
+  if (index < 0 || index >= kAccentChoices.length) {
+    return kAccentChoices.first;
+  }
+  return kAccentChoices[index];
+}
+
+Color accentColorAt(int index) => accentChoiceAt(index).color;
+
+LinearGradient mainGradientFor(int accentIndex) {
+  final choice = accentChoiceAt(accentIndex);
+  return LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [choice.color, choice.secondary],
+  );
 }
 
 const LinearGradient kMainGradient = LinearGradient(
@@ -55,17 +93,47 @@ const List<BoxShadow> kSoftShadow = [
   BoxShadow(color: Color(0x1F6C4DF6), blurRadius: 20, offset: Offset(0, 8)),
 ];
 
-ThemeData buildTheme() {
+ThemeData buildTheme({Color seedColor = AppColors.purple}) {
+  final scheme = ColorScheme.fromSeed(
+    seedColor: seedColor,
+    brightness: Brightness.light,
+  );
   return ThemeData(
     useMaterial3: true,
-    colorScheme: ColorScheme.fromSeed(seedColor: AppColors.purple),
+    brightness: Brightness.light,
+    colorScheme: scheme,
     scaffoldBackgroundColor: AppColors.bg,
+    appBarTheme: const AppBarTheme(
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      scrolledUnderElevation: 0,
+    ),
+  );
+}
+
+ThemeData buildDarkTheme({Color seedColor = AppColors.purple}) {
+  final scheme = ColorScheme.fromSeed(
+    seedColor: seedColor,
+    brightness: Brightness.dark,
+    surface: AppColors.darkCard,
+  );
+  return ThemeData(
+    useMaterial3: true,
+    brightness: Brightness.dark,
+    colorScheme: scheme,
+    scaffoldBackgroundColor: AppColors.darkBg,
+    cardColor: AppColors.darkCard,
+    appBarTheme: const AppBarTheme(
+      backgroundColor: Colors.transparent,
+      elevation: 0,
+      scrolledUnderElevation: 0,
+    ),
   );
 }
 
 /// hijau = aman, kuning = mendekati batas, merah = melebihi anggaran.
-Color budgetColor(double ratio) {
+Color budgetColor(double ratio, {double warningRatio = 0.8}) {
   if (ratio > 1.0) return AppColors.red;
-  if (ratio >= 0.8) return AppColors.yellow;
+  if (ratio >= warningRatio) return AppColors.yellow;
   return AppColors.green;
 }
