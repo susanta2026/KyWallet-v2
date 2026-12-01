@@ -20,16 +20,24 @@ class AppController extends ChangeNotifier {
   Map<String, int> closings = const {};
 
   AppSettings settings = const AppSettings();
+  AppThemePreset _themePreset = AppThemePreset.liquidGlass;
   DateTime selectedMonth = DateTime(DateTime.now().year, DateTime.now().month);
 
   static const _kThemeMode = 'kw_theme_mode';
   static const _kAccentColor = 'kw_accent_color';
+  static const _kThemePreset = 'kw_theme_preset';
   static const _kBudgetStartDay = 'kw_budget_start_day';
   static const _kUseCustomRange = 'kw_use_custom_range';
   static const _kCustomStart = 'kw_custom_start';
   static const _kCustomEnd = 'kw_custom_end';
   static const _kBudgetAlertPercent = 'kw_budget_alert_percent';
   static const _kDefaultTab = 'kw_default_tab';
+
+  AppThemePreset get themePreset => _themePreset;
+
+  ThemePresetSpec get activeThemeSpec => themePresetSpecFromId(_themePreset.name);
+
+  AppThemeIcons get activeThemeIcons => iconsForThemePreset(_themePreset);
 
   // ------------------------------------------------------------ Lifecycle
   Future<void> load() async {
@@ -62,6 +70,9 @@ class AppController extends ChangeNotifier {
       'dark' => ThemeMode.dark,
       _ => ThemeMode.system,
     };
+    final savedPresetId = prefs.getString(_kThemePreset);
+    _themePreset = themePresetSpecFromId(savedPresetId).preset;
+
     final startStr = prefs.getString(_kCustomStart);
     final endStr = prefs.getString(_kCustomEnd);
     settings = AppSettings(
@@ -71,7 +82,8 @@ class AppController extends ChangeNotifier {
       useCustomRange: prefs.getBool(_kUseCustomRange) ?? false,
       customStartDate: startStr != null ? DateTime.tryParse(startStr) : null,
       customEndDate: endStr != null ? DateTime.tryParse(endStr) : null,
-      budgetAlertPercent: (prefs.getInt(_kBudgetAlertPercent) ?? 80).clamp(50, 100),
+      budgetAlertPercent:
+          (prefs.getInt(_kBudgetAlertPercent) ?? 80).clamp(50, 100),
       defaultTabIndex: (prefs.getInt(_kDefaultTab) ?? 0).clamp(0, 3),
     );
   }
@@ -85,6 +97,7 @@ class AppController extends ChangeNotifier {
     };
     await prefs.setString(_kThemeMode, modeStr);
     await prefs.setInt(_kAccentColor, s.accentColorIndex);
+    await prefs.setString(_kThemePreset, activeThemeSpec.id);
     await prefs.setInt(_kBudgetStartDay, s.budgetStartDay);
     await prefs.setBool(_kUseCustomRange, s.useCustomRange);
     if (s.customStartDate != null) {
@@ -101,6 +114,22 @@ class AppController extends ChangeNotifier {
     await prefs.setInt(_kDefaultTab, s.defaultTabIndex);
   }
 
+  Future<void> setThemePreset(AppThemePreset preset) async {
+    _themePreset = preset;
+    final spec = themePresetSpecFromId(preset.name);
+    final matchingAccentIdx = kAccentChoices.indexWhere(
+      (a) => a.color.toARGB32() == spec.primaryColor.toARGB32(),
+    );
+    final nextSettings = matchingAccentIdx >= 0
+        ? settings.copyWith(accentColorIndex: matchingAccentIdx)
+        : settings;
+    settings = nextSettings;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_kThemePreset, spec.id);
+    await prefs.setInt(_kAccentColor, settings.accentColorIndex);
+    notifyListeners();
+  }
+
   Future<void> updateSettings(AppSettings next) async {
     final startDayChanged = next.budgetStartDay != settings.budgetStartDay;
     settings = next;
@@ -111,18 +140,20 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> setBudgetStartDay(int day) =>
-      updateSettings(settings.copyWith(
-        budgetStartDay: day.clamp(1, 28),
-        useCustomRange: false,
-      ));
+  Future<void> setBudgetStartDay(int day) => updateSettings(
+        settings.copyWith(
+          budgetStartDay: day.clamp(1, 28),
+          useCustomRange: false,
+        ),
+      );
 
-  Future<void> setCustomDateRange(DateTime start, DateTime end) =>
-      updateSettings(settings.copyWith(
-        useCustomRange: true,
-        customStartDate: DateTime(start.year, start.month, start.day),
-        customEndDate: DateTime(end.year, end.month, end.day),
-      ));
+  Future<void> setCustomDateRange(DateTime start, DateTime end) => updateSettings(
+        settings.copyWith(
+          useCustomRange: true,
+          customStartDate: DateTime(start.year, start.month, start.day),
+          customEndDate: DateTime(end.year, end.month, end.day),
+        ),
+      );
 
   Future<void> clearCustomDateRange() =>
       updateSettings(settings.copyWith(useCustomRange: false));
@@ -196,10 +227,12 @@ class AppController extends ChangeNotifier {
       final nextStart = p.start.add(Duration(days: shiftDays));
       final nextEnd = DateTime(p.end.year, p.end.month, p.end.day)
           .add(Duration(days: shiftDays));
-      updateSettings(settings.copyWith(
-        customStartDate: nextStart,
-        customEndDate: nextEnd,
-      ));
+      updateSettings(
+        settings.copyWith(
+          customStartDate: nextStart,
+          customEndDate: nextEnd,
+        ),
+      );
       return;
     }
     selectedMonth = DateTime(selectedMonth.year, selectedMonth.month + delta);
@@ -213,8 +246,7 @@ class AppController extends ChangeNotifier {
   List<Account> activeAccountsByType(String type) =>
       accounts.where((a) => !a.isDeleted && a.type == type).toList();
 
-  int get totalBalance =>
-      activeAccounts.fold<int>(0, (s, a) => s + a.balance);
+  int get totalBalance => activeAccounts.fold<int>(0, (s, a) => s + a.balance);
 
   Account accountById(String id) => accounts.firstWhere(
         (a) => a.id == id,
@@ -295,15 +327,17 @@ class AppController extends ChangeNotifier {
     final usages = <CategoryUsage>[];
     expenseByCategory(m).forEach((id, value) {
       final cat = categoryById(id);
-      usages.add(CategoryUsage(
-        categoryId: id,
-        name: cat?.name ?? 'Tanpa kategori',
-        color: cat?.colorValue ?? AppColors.muted,
-        icon: cat?.iconData ?? Icons.category_rounded,
-        spent: value,
-        limit: budgetOf(m, id),
-        share: spent > 0 ? value * 100 / spent : 0.0,
-      ));
+      usages.add(
+        CategoryUsage(
+          categoryId: id,
+          name: cat?.name ?? 'Tanpa kategori',
+          color: cat?.colorValue ?? AppColors.muted,
+          icon: cat?.iconData ?? Icons.category_rounded,
+          spent: value,
+          limit: budgetOf(m, id),
+          share: spent > 0 ? value * 100 / spent : 0.0,
+        ),
+      );
     });
     usages.sort((a, b) => b.spent.compareTo(a.spent));
 
@@ -326,12 +360,14 @@ class AppController extends ChangeNotifier {
       if (spent > budget) {
         final over = (spent - budget) * 100 / budget;
         notes.add(
-            'Pengeluaran $label sebesar ${rupiah(spent)} melebihi anggaran ${rupiah(budget)} '
-            'sebanyak ${rupiah(spent - budget)} (${percentText(over)}%).');
+          'Pengeluaran $label sebesar ${rupiah(spent)} melebihi anggaran ${rupiah(budget)} '
+          'sebanyak ${rupiah(spent - budget)} (${percentText(over)}%).',
+        );
       } else {
         notes.add(
-            'Pengeluaran $label ${rupiah(spent)} masih di dalam anggaran ${rupiah(budget)}. '
-            'Sisa anggaran ${rupiah(budget - spent)}.');
+          'Pengeluaran $label ${rupiah(spent)} masih di dalam anggaran ${rupiah(budget)}. '
+          'Sisa anggaran ${rupiah(budget - spent)}.',
+        );
       }
     } else {
       notes.add('Anggaran belum diatur untuk periode $label.');
@@ -339,29 +375,35 @@ class AppController extends ChangeNotifier {
     if (usages.isNotEmpty) {
       final t1 = usages.first;
       notes.add(
-          'Kategori terbesar: ${t1.name} sebesar ${rupiah(t1.spent)} (${percentText(t1.share)}% dari total pengeluaran).');
+        'Kategori terbesar: ${t1.name} sebesar ${rupiah(t1.spent)} (${percentText(t1.share)}% dari total pengeluaran).',
+      );
       if (usages.length > 1) {
         final t2 = usages[1];
         notes.add(
-            'Kategori kedua: ${t2.name} sebesar ${rupiah(t2.spent)} (${percentText(t2.share)}%).');
+          'Kategori kedua: ${t2.name} sebesar ${rupiah(t2.spent)} (${percentText(t2.share)}%).',
+        );
       }
     }
     for (final u in usages) {
       if (u.overLimit) {
         notes.add(
-            'Kategori ${u.name} melewati batas ${rupiah(u.limit)} sebesar ${rupiah(u.spent - u.limit)}.');
+          'Kategori ${u.name} melewati batas ${rupiah(u.limit)} sebesar ${rupiah(u.spent - u.limit)}.',
+        );
       }
     }
     if (budget > 0 && spent > budget) {
       final focus = usages.isNotEmpty ? usages.first.name : 'kategori terbesar';
       notes.add(
-          'Target periode berikutnya: kurangi pengeluaran minimal ${rupiah(spent - budget)}, mulai dari $focus.');
+        'Target periode berikutnya: kurangi pengeluaran minimal ${rupiah(spent - budget)}, mulai dari $focus.',
+      );
       notes.add(
-          'Catat pengeluaran setiap hari dan tinjau berkala agar tidak melewati batas anggaran.');
+        'Catat pengeluaran setiap hari dan tinjau berkala agar tidak melewati batas anggaran.',
+      );
       if (income > 0 && spent > income) {
         notes.add(
-            'Pengeluaran juga melebihi pemasukan periode ini (${rupiah(income)}). '
-            'Pertimbangkan menekan pengeluaran yang tidak mendesak atau menambah pemasukan.');
+          'Pengeluaran juga melebihi pemasukan periode ini (${rupiah(income)}). '
+          'Pertimbangkan menekan pengeluaran yang tidak mendesak atau menambah pemasukan.',
+        );
       }
     }
 
@@ -479,7 +521,8 @@ class AppController extends ChangeNotifier {
     }
     final spent = totalOf(m, 'expense');
     await _mutate(
-        () => _db.closeMonth(periodKey(m), budget, spent, 'Sisa anggaran $label'));
+      () => _db.closeMonth(periodKey(m), budget, spent, 'Sisa anggaran $label'),
+    );
   }
 
   // ------------------------------------------------------------ Aksi: tabungan
@@ -487,10 +530,12 @@ class AppController extends ChangeNotifier {
     if (amount <= 0) throw const AppException('Nominal harus lebih dari 0.');
     if (type == 'out' && amount > savingsBalance) {
       throw AppException(
-          'Saldo tabungan tidak mencukupi. Tersedia ${rupiah(savingsBalance)}.');
+        'Saldo tabungan tidak mencukupi. Tersedia ${rupiah(savingsBalance)}.',
+      );
     }
     final fallback = type == 'in' ? 'Setoran tabungan' : 'Penarikan tabungan';
     await _mutate(
-        () => _db.addSaving(type, amount, note.isEmpty ? fallback : note));
+      () => _db.addSaving(type, amount, note.isEmpty ? fallback : note),
+    );
   }
 }
