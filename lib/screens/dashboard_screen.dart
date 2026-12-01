@@ -44,6 +44,8 @@ class DashboardScreen extends StatelessWidget {
     final mutedColor = isDark ? Colors.white60 : AppColors.muted;
     final accentGradient = mainGradientFor(c.settings.accentColorIndex);
     final accent = accentColorAt(c.settings.accentColorIndex);
+    final themeIcons = c.activeThemeIcons;
+    final themeSpec = c.activeThemeSpec;
 
     return SafeArea(
       child: ListView(
@@ -59,8 +61,7 @@ class DashboardScreen extends StatelessWidget {
                   borderRadius: BorderRadius.circular(16),
                   boxShadow: isDark ? null : kSoftShadow,
                 ),
-                child: const Icon(Icons.account_balance_wallet_rounded,
-                    color: Colors.white),
+                child: Icon(themeIcons.wallet, color: Colors.white),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -72,7 +73,7 @@ class DashboardScreen extends StatelessWidget {
                             fontSize: 22,
                             fontWeight: FontWeight.w800,
                             color: inkColor)),
-                    Text('Periode: $periodText',
+                    Text('Periode: $periodText · ${themeSpec.name}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(color: mutedColor, fontSize: 12)),
@@ -126,7 +127,7 @@ class DashboardScreen extends StatelessWidget {
                   children: [
                     Expanded(
                       child: _MiniStat(
-                        icon: Icons.south_west_rounded,
+                        icon: themeIcons.income,
                         label: 'Pemasukan periode ini',
                         value: rupiah(income),
                       ),
@@ -134,7 +135,7 @@ class DashboardScreen extends StatelessWidget {
                     const SizedBox(width: 12),
                     Expanded(
                       child: _MiniStat(
-                        icon: Icons.north_east_rounded,
+                        icon: themeIcons.expense,
                         label: 'Pengeluaran periode ini',
                         value: rupiah(expense),
                       ),
@@ -150,7 +151,7 @@ class DashboardScreen extends StatelessWidget {
               Expanded(
                 child: _ActionButton(
                   label: 'Masuk',
-                  icon: Icons.add_circle_rounded,
+                  icon: themeIcons.income,
                   gradient: kIncomeGradient,
                   onTap: () => _open(context, 'income'),
                 ),
@@ -159,7 +160,7 @@ class DashboardScreen extends StatelessWidget {
               Expanded(
                 child: _ActionButton(
                   label: 'Keluar',
-                  icon: Icons.remove_circle_rounded,
+                  icon: themeIcons.expense,
                   gradient: kExpenseGradient,
                   onTap: () => _open(context, 'expense'),
                 ),
@@ -168,7 +169,7 @@ class DashboardScreen extends StatelessWidget {
               Expanded(
                 child: _ActionButton(
                   label: 'Pindah',
-                  icon: Icons.swap_horiz_rounded,
+                  icon: themeIcons.transactions,
                   gradient: LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
@@ -234,9 +235,9 @@ class DashboardScreen extends StatelessWidget {
           Panel(child: CategoryPie(data: c.expenseByCategory(month))),
           const SectionTitle('Transaksi terbaru'),
           if (recent.isEmpty)
-            const Panel(
+            Panel(
               child: EmptyState(
-                icon: Icons.receipt_long_rounded,
+                icon: themeIcons.transactionsOutlined,
                 text:
                     'Belum ada transaksi. Mulai catat pemasukan, pengeluaran, atau pindah dana.',
               ),
