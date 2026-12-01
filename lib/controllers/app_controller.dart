@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/models.dart';
 import '../services/database_service.dart';
@@ -18,11 +19,23 @@ class AppController extends ChangeNotifier {
   List<SavingMutation> savings = const [];
   Map<String, int> closings = const {};
 
+  AppSettings settings = const AppSettings();
   DateTime selectedMonth = DateTime(DateTime.now().year, DateTime.now().month);
+
+  static const _kThemeMode = 'kw_theme_mode';
+  static const _kAccentColor = 'kw_accent_color';
+  static const _kBudgetStartDay = 'kw_budget_start_day';
+  static const _kUseCustomRange = 'kw_use_custom_range';
+  static const _kCustomStart = 'kw_custom_start';
+  static const _kCustomEnd = 'kw_custom_end';
+  static const _kBudgetAlertPercent = 'kw_budget_alert_percent';
+  static const _kDefaultTab = 'kw_default_tab';
 
   // ------------------------------------------------------------ Lifecycle
   Future<void> load() async {
     try {
+      await _loadSettings();
+      selectedMonth = _anchorMonthFor(DateTime.now(), settings.budgetStartDay);
       await _refresh();
       error = null;
     } catch (e) {
@@ -32,6 +45,87 @@ class AppController extends ChangeNotifier {
       notifyListeners();
     }
   }
+
+  DateTime _anchorMonthFor(DateTime now, int startDay) {
+    final safeDay = startDay.clamp(1, 28);
+    if (now.day < safeDay) {
+      return DateTime(now.year, now.month - 1);
+    }
+    return DateTime(now.year, now.month);
+  }
+
+  Future<void> _loadSettings() async {
+    final prefs = await SharedPreferences.getInstance();
+    final rawMode = prefs.getString(_kThemeMode) ?? 'system';
+    final themeMode = switch (rawMode) {
+      'light' => ThemeMode.light,
+      'dark' => ThemeMode.dark,
+      _ => ThemeMode.system,
+    };
+    final startStr = prefs.getString(_kCustomStart);
+    final endStr = prefs.getString(_kCustomEnd);
+    settings = AppSettings(
+      themeMode: themeMode,
+      accentColorIndex: prefs.getInt(_kAccentColor) ?? 0,
+      budgetStartDay: (prefs.getInt(_kBudgetStartDay) ?? 1).clamp(1, 28),
+      useCustomRange: prefs.getBool(_kUseCustomRange) ?? false,
+      customStartDate: startStr != null ? DateTime.tryParse(startStr) : null,
+      customEndDate: endStr != null ? DateTime.tryParse(endStr) : null,
+      budgetAlertPercent: (prefs.getInt(_kBudgetAlertPercent) ?? 80).clamp(50, 100),
+      defaultTabIndex: (prefs.getInt(_kDefaultTab) ?? 0).clamp(0, 3),
+    );
+  }
+
+  Future<void> _saveSettings(AppSettings s) async {
+    final prefs = await SharedPreferences.getInstance();
+    final modeStr = switch (s.themeMode) {
+      ThemeMode.light => 'light',
+      ThemeMode.dark => 'dark',
+      ThemeMode.system => 'system',
+    };
+    await prefs.setString(_kThemeMode, modeStr);
+    await prefs.setInt(_kAccentColor, s.accentColorIndex);
+    await prefs.setInt(_kBudgetStartDay, s.budgetStartDay);
+    await prefs.setBool(_kUseCustomRange, s.useCustomRange);
+    if (s.customStartDate != null) {
+      await prefs.setString(_kCustomStart, s.customStartDate!.toIso8601String());
+    } else {
+      await prefs.remove(_kCustomStart);
+    }
+    if (s.customEndDate != null) {
+      await prefs.setString(_kCustomEnd, s.customEndDate!.toIso8601String());
+    } else {
+      await prefs.remove(_kCustomEnd);
+    }
+    await prefs.setInt(_kBudgetAlertPercent, s.budgetAlertPercent);
+    await prefs.setInt(_kDefaultTab, s.defaultTabIndex);
+  }
+
+  Future<void> updateSettings(AppSettings next) async {
+    final startDayChanged = next.budgetStartDay != settings.budgetStartDay;
+    settings = next;
+    if (startDayChanged && !next.useCustomRange) {
+      selectedMonth = _anchorMonthFor(DateTime.now(), next.budgetStartDay);
+    }
+    await _saveSettings(next);
+    notifyListeners();
+  }
+
+  Future<void> setBudgetStartDay(int day) =>
+      updateSettings(settings.copyWith(
+        budgetStartDay: day.clamp(1, 28),
+        useCustomRange: false,
+      ));
+
+  Future<void> setCustomDateRange(DateTime start, DateTime end) =>
+      updateSettings(settings.copyWith(
+        useCustomRange: true,
+        customStartDate: DateTime(start.year, start.month, start.day),
+        customEndDate: DateTime(end.year, end.month, end.day),
+      ));
+
+  Future<void> clearCustomDateRange() =>
+      updateSettings(settings.copyWith(useCustomRange: false));
 
   Future<void> _refresh() async {
     accounts = await _db.getAccounts();
@@ -48,8 +142,66 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
-  // ------------------------------------------------------------ Bulan aktif
+  // ------------------------------------------------------------ Periode / Siklus aktif
+  BudgetPeriod periodFor(DateTime m) {
+    if (settings.useCustomRange &&
+        settings.customStartDate != null &&
+        settings.customEndDate != null) {
+      return BudgetPeriod.custom(
+        settings.customStartDate!,
+        settings.customEndDate!,
+      );
+    }
+    return BudgetPeriod.fromCycle(m, settings.budgetStartDay);
+  }
+
+  BudgetPeriod get activePeriod => periodFor(selectedMonth);
+
+  String periodKey(DateTime m) => periodFor(m).key;
+
+  String periodLabel(DateTime m) {
+    final p = periodFor(m);
+    if (!p.isCustom && settings.budgetStartDay == 1) {
+      return monthLabel(m);
+    }
+    return '${_shortDate(p.start)} - ${_shortDate(p.end)}';
+  }
+
+  String _shortDate(DateTime d) {
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'Mei',
+      'Jun',
+      'Jul',
+      'Agu',
+      'Sep',
+      'Okt',
+      'Nov',
+      'Des',
+    ];
+    return '${d.day} ${months[d.month - 1]} ${d.year}';
+  }
+
+  double get warningRatio => settings.budgetAlertPercent / 100.0;
+
   void shiftMonth(int delta) {
+    if (settings.useCustomRange &&
+        settings.customStartDate != null &&
+        settings.customEndDate != null) {
+      final p = activePeriod;
+      final shiftDays = p.totalDays * delta;
+      final nextStart = p.start.add(Duration(days: shiftDays));
+      final nextEnd = DateTime(p.end.year, p.end.month, p.end.day)
+          .add(Duration(days: shiftDays));
+      updateSettings(settings.copyWith(
+        customStartDate: nextStart,
+        customEndDate: nextEnd,
+      ));
+      return;
+    }
     selectedMonth = DateTime(selectedMonth.year, selectedMonth.month + delta);
     notifyListeners();
   }
@@ -79,8 +231,14 @@ class AppController extends ChangeNotifier {
     return null;
   }
 
-  List<TransactionItem> txOfMonth(DateTime m) =>
-      transactions.where((t) => sameMonth(t.date, m)).toList();
+  List<TransactionItem> txOfMonth(DateTime m) {
+    final p = periodFor(m);
+    final inclusiveEnd =
+        DateTime(p.end.year, p.end.month, p.end.day, 23, 59, 59, 999, 999);
+    return transactions
+        .where((t) => !t.date.isBefore(p.start) && !t.date.isAfter(inclusiveEnd))
+        .toList();
+  }
 
   int totalOf(DateTime m, String type) => txOfMonth(m)
       .where((t) => t.type == type)
@@ -89,14 +247,14 @@ class AppController extends ChangeNotifier {
   Map<int, int> expenseByCategory(DateTime m) {
     final map = <int, int>{};
     for (final t in txOfMonth(m)) {
-      if (t.isIncome) continue;
+      if (!t.isExpense) continue;
       map[t.categoryId] = (map[t.categoryId] ?? 0) + t.amount;
     }
     return map;
   }
 
   int budgetOf(DateTime m, int? categoryId) {
-    final key = monthKey(m);
+    final key = periodKey(m);
     for (final b in budgets) {
       if (b.month == key && b.categoryId == categoryId) return b.amount;
     }
@@ -107,7 +265,7 @@ class AppController extends ChangeNotifier {
   int effectiveBudget(DateTime m) {
     final total = budgetOf(m, null);
     if (total > 0) return total;
-    final key = monthKey(m);
+    final key = periodKey(m);
     var sum = 0;
     for (final b in budgets) {
       if (b.month == key && b.categoryId != null) sum += b.amount;
@@ -117,18 +275,19 @@ class AppController extends ChangeNotifier {
 
   bool hasExplicitTotal(DateTime m) => budgetOf(m, null) > 0;
 
-  bool isClosed(DateTime m) => closings.containsKey(monthKey(m));
+  bool isClosed(DateTime m) => closings.containsKey(periodKey(m));
 
   int get savingsBalance =>
       savings.fold<int>(0, (s, e) => e.isIn ? s + e.amount : s - e.amount);
 
   bool hasBudgetsIn(DateTime m) {
-    final key = monthKey(m);
+    final key = periodKey(m);
     return budgets.any((b) => b.month == key);
   }
 
   // ------------------------------------------------------------ Evaluasi
   Evaluation evaluate(DateTime m) {
+    final period = periodFor(m);
     final budget = effectiveBudget(m);
     final spent = totalOf(m, 'expense');
     final income = totalOf(m, 'income');
@@ -137,6 +296,7 @@ class AppController extends ChangeNotifier {
     expenseByCategory(m).forEach((id, value) {
       final cat = categoryById(id);
       usages.add(CategoryUsage(
+        categoryId: id,
         name: cat?.name ?? 'Tanpa kategori',
         color: cat?.colorValue ?? AppColors.muted,
         icon: cat?.iconData ?? Icons.category_rounded,
@@ -147,7 +307,7 @@ class AppController extends ChangeNotifier {
     });
     usages.sort((a, b) => b.spent.compareTo(a.spent));
 
-    final expenses = txOfMonth(m).where((t) => !t.isIncome).toList()
+    final expenses = txOfMonth(m).where((t) => t.isExpense).toList()
       ..sort((a, b) => b.amount.compareTo(a.amount));
     final top = expenses.take(10).map((t) {
       final cat = categoryById(t.categoryId);
@@ -161,7 +321,7 @@ class AppController extends ChangeNotifier {
     }).toList();
 
     final notes = <String>[];
-    final label = monthLabel(m);
+    final label = periodLabel(m);
     if (budget > 0) {
       if (spent > budget) {
         final over = (spent - budget) * 100 / budget;
@@ -174,7 +334,7 @@ class AppController extends ChangeNotifier {
             'Sisa anggaran ${rupiah(budget - spent)}.');
       }
     } else {
-      notes.add('Anggaran bulanan belum diatur untuk $label.');
+      notes.add('Anggaran belum diatur untuk periode $label.');
     }
     if (usages.isNotEmpty) {
       final t1 = usages.first;
@@ -195,18 +355,19 @@ class AppController extends ChangeNotifier {
     if (budget > 0 && spent > budget) {
       final focus = usages.isNotEmpty ? usages.first.name : 'kategori terbesar';
       notes.add(
-          'Target bulan depan: kurangi pengeluaran minimal ${rupiah(spent - budget)}, mulai dari $focus.');
+          'Target periode berikutnya: kurangi pengeluaran minimal ${rupiah(spent - budget)}, mulai dari $focus.');
       notes.add(
-          'Catat pengeluaran setiap hari dan tinjau setiap minggu agar tidak melewati batas anggaran.');
+          'Catat pengeluaran setiap hari dan tinjau berkala agar tidak melewati batas anggaran.');
       if (income > 0 && spent > income) {
         notes.add(
-            'Pengeluaran juga melebihi pemasukan bulan ini (${rupiah(income)}). '
+            'Pengeluaran juga melebihi pemasukan periode ini (${rupiah(income)}). '
             'Pertimbangkan menekan pengeluaran yang tidak mendesak atau menambah pemasukan.');
       }
     }
 
     return Evaluation(
       month: m,
+      period: period,
       budget: budget,
       spent: spent,
       income: income,
@@ -232,7 +393,7 @@ class AppController extends ChangeNotifier {
         await _db.softDeleteAccount(a.id);
       });
 
-  // ------------------------------------------------------------ Aksi: transaksi
+  // ------------------------------------------------------------ Aksi: transaksi & transfer
   Future<void> saveTransaction(TransactionItem t, {TransactionItem? old}) =>
       _mutate(() async {
         if (old == null) {
@@ -242,11 +403,44 @@ class AppController extends ChangeNotifier {
         }
       });
 
+  Future<void> transferFunds({
+    required String fromAccountId,
+    required String toAccountId,
+    required int amount,
+    int adminFee = 0,
+    required DateTime date,
+    String note = '',
+  }) async {
+    if (amount <= 0) {
+      throw const AppException('Nominal transfer harus lebih dari 0.');
+    }
+    if (fromAccountId == toAccountId) {
+      throw const AppException('Akun asal dan akun tujuan tidak boleh sama.');
+    }
+    if (adminFee < 0) {
+      throw const AppException('Biaya admin tidak boleh negatif.');
+    }
+    final tx = TransactionItem(
+      type: 'transfer',
+      accountId: fromAccountId,
+      toAccountId: toAccountId,
+      categoryId: 0,
+      amount: amount,
+      adminFee: adminFee,
+      date: date,
+      note: note.trim().isEmpty ? 'Transfer antar akun' : note.trim(),
+    );
+    await saveTransaction(tx);
+  }
+
   Future<void> removeTransaction(TransactionItem t) =>
       _mutate(() => _db.deleteTransaction(t));
 
   // ------------------------------------------------------------ Aksi: kategori
   Future<void> saveCategory(Category c) => _mutate(() async {
+        if (c.name.trim().isEmpty) {
+          throw const AppException('Nama kategori tidak boleh kosong.');
+        }
         if (c.id == null) {
           await _db.insertCategory(c);
         } else {
@@ -259,28 +453,33 @@ class AppController extends ChangeNotifier {
 
   // ------------------------------------------------------------ Aksi: anggaran
   Future<void> setBudget(DateTime m, int? categoryId, int amount) =>
-      _mutate(() => _db.setBudget(monthKey(m), categoryId, amount));
+      _mutate(() => _db.setBudget(periodKey(m), categoryId, amount));
 
   Future<void> copyBudgetsFromPrevious() async {
-    final from = monthKey(DateTime(selectedMonth.year, selectedMonth.month - 1));
-    final to = monthKey(selectedMonth);
+    final prev = BudgetPeriod.fromCycle(
+      DateTime(selectedMonth.year, selectedMonth.month - 1),
+      settings.budgetStartDay,
+    );
+    final from = prev.key;
+    final to = periodKey(selectedMonth);
     if (!budgets.any((b) => b.month == from)) {
-      throw const AppException('Bulan sebelumnya belum memiliki anggaran.');
+      throw const AppException('Periode sebelumnya belum memiliki anggaran.');
     }
     await _mutate(() => _db.copyBudgets(from, to));
   }
 
   Future<void> closeMonth(DateTime m) async {
+    final label = periodLabel(m);
     if (isClosed(m)) {
-      throw AppException('Bulan ${monthLabel(m)} sudah ditutup.');
+      throw AppException('Periode $label sudah ditutup.');
     }
     final budget = effectiveBudget(m);
     if (budget <= 0) {
-      throw const AppException('Atur anggaran bulan ini terlebih dahulu.');
+      throw const AppException('Atur anggaran periode ini terlebih dahulu.');
     }
     final spent = totalOf(m, 'expense');
-    await _mutate(() =>
-        _db.closeMonth(monthKey(m), budget, spent, 'Sisa anggaran ${monthLabel(m)}'));
+    await _mutate(
+        () => _db.closeMonth(periodKey(m), budget, spent, 'Sisa anggaran $label'));
   }
 
   // ------------------------------------------------------------ Aksi: tabungan
