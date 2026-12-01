@@ -21,7 +21,10 @@ class ReportScreen extends StatelessWidget {
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final mutedColor = isDark ? Colors.white60 : AppColors.muted;
+    final themeSpec = c.activeThemeSpec;
     final themeIcons = c.activeThemeIcons;
+    final incomeGradient = themedIncomeGradient(themeSpec);
+    final expenseGradient = themedExpenseGradient(themeSpec);
 
     return SafeArea(
       child: ListView(
@@ -42,7 +45,7 @@ class ReportScreen extends StatelessWidget {
             children: [
               Expanded(
                 child: Panel(
-                  gradient: kIncomeGradient,
+                  gradient: incomeGradient,
                   padding: const EdgeInsets.all(14),
                   child: _Figure(label: 'Pemasukan', value: rupiah(ev.income)),
                 ),
@@ -50,7 +53,7 @@ class ReportScreen extends StatelessWidget {
               const SizedBox(width: 12),
               Expanded(
                 child: Panel(
-                  gradient: kExpenseGradient,
+                  gradient: expenseGradient,
                   padding: const EdgeInsets.all(14),
                   child: _Figure(label: 'Pengeluaran', value: rupiah(ev.spent)),
                 ),
