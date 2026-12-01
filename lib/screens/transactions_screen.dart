@@ -16,7 +16,7 @@ class TransactionsScreen extends StatefulWidget {
 }
 
 class _TransactionsScreenState extends State<TransactionsScreen> {
-  String _filter = 'all'; // all | income | expense
+  String _filter = 'all'; // all | income | expense | transfer
 
   void _open(String type, [TransactionItem? existing]) {
     Navigator.of(context).push(MaterialPageRoute<void>(
@@ -25,9 +25,14 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
   }
 
   Future<void> _chooseType() async {
+    final c = context.read<AppController>();
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final sheetBg = isDark ? AppColors.darkCard : Colors.white;
+    final inkColor = isDark ? Colors.white : AppColors.ink;
+
     final type = await showModalBottomSheet<String>(
       context: context,
-      backgroundColor: Colors.white,
+      backgroundColor: sheetBg,
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
@@ -37,9 +42,11 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Text('Tambah transaksi',
+              Text('Tambah transaksi',
                   style: TextStyle(
-                      fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.ink)),
+                      fontSize: 18,
+                      fontWeight: FontWeight.w800,
+                      color: inkColor)),
               const SizedBox(height: 16),
               Row(
                 children: [
@@ -47,31 +54,57 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                     child: Panel(
                       gradient: kIncomeGradient,
                       onTap: () => Navigator.pop(ctx, 'income'),
-                      padding: const EdgeInsets.symmetric(vertical: 20),
+                      padding: const EdgeInsets.symmetric(vertical: 18),
                       child: const Column(
                         children: [
-                          Icon(Icons.south_west_rounded, color: Colors.white, size: 28),
+                          Icon(Icons.south_west_rounded,
+                              color: Colors.white, size: 26),
                           SizedBox(height: 6),
                           Text('Pemasukan',
                               style: TextStyle(
-                                  color: Colors.white, fontWeight: FontWeight.w800)),
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 13)),
                         ],
                       ),
                     ),
                   ),
-                  const SizedBox(width: 12),
+                  const SizedBox(width: 10),
                   Expanded(
                     child: Panel(
                       gradient: kExpenseGradient,
                       onTap: () => Navigator.pop(ctx, 'expense'),
-                      padding: const EdgeInsets.symmetric(vertical: 20),
+                      padding: const EdgeInsets.symmetric(vertical: 18),
                       child: const Column(
                         children: [
-                          Icon(Icons.north_east_rounded, color: Colors.white, size: 28),
+                          Icon(Icons.north_east_rounded,
+                              color: Colors.white, size: 26),
                           SizedBox(height: 6),
                           Text('Pengeluaran',
                               style: TextStyle(
-                                  color: Colors.white, fontWeight: FontWeight.w800)),
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 13)),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Panel(
+                      gradient: mainGradientFor(c.settings.accentColorIndex),
+                      onTap: () => Navigator.pop(ctx, 'transfer'),
+                      padding: const EdgeInsets.symmetric(vertical: 18),
+                      child: const Column(
+                        children: [
+                          Icon(Icons.swap_horiz_rounded,
+                              color: Colors.white, size: 26),
+                          SizedBox(height: 6),
+                          Text('Pindah Dana',
+                              style: TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 13)),
                         ],
                       ),
                     ),
@@ -95,6 +128,10 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
         .where((t) => _filter == 'all' || t.type == _filter)
         .toList();
 
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final mutedColor = isDark ? Colors.white60 : AppColors.muted;
+    final accent = accentColorAt(c.settings.accentColorIndex);
+
     final children = <Widget>[];
     DateTime? last;
     for (final t in items) {
@@ -102,8 +139,10 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
         children.add(Padding(
           padding: const EdgeInsets.fromLTRB(4, 14, 4, 8),
           child: Text(dateHeader(t.date),
-              style: const TextStyle(
-                  color: AppColors.muted, fontWeight: FontWeight.w700, fontSize: 12)),
+              style: TextStyle(
+                  color: mutedColor,
+                  fontWeight: FontWeight.w700,
+                  fontSize: 12)),
         ));
         last = t.date;
       }
@@ -114,7 +153,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
       backgroundColor: Colors.transparent,
       floatingActionButton: FloatingActionButton.extended(
         onPressed: _chooseType,
-        backgroundColor: AppColors.purple,
+        backgroundColor: accent,
         foregroundColor: Colors.white,
         icon: const Icon(Icons.add_rounded),
         label: const Text('Tambah'),
@@ -123,7 +162,8 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
         child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 14, 20, 90),
           children: [
-            const PageTitle('Transaksi', subtitle: 'Riwayat pemasukan & pengeluaran'),
+            const PageTitle('Transaksi',
+                subtitle: 'Riwayat pemasukan, pengeluaran & transfer'),
             const MonthSwitcher(),
             const SizedBox(height: 12),
             Row(
@@ -154,6 +194,8 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                   ButtonSegment<String>(value: 'all', label: Text('Semua')),
                   ButtonSegment<String>(value: 'income', label: Text('Masuk')),
                   ButtonSegment<String>(value: 'expense', label: Text('Keluar')),
+                  ButtonSegment<String>(
+                      value: 'transfer', label: Text('Transfer')),
                 ],
                 selected: {_filter},
                 onSelectionChanged: (s) => setState(() => _filter = s.first),
@@ -165,7 +207,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                 child: Panel(
                   child: EmptyState(
                     icon: Icons.receipt_long_rounded,
-                    text: 'Tidak ada transaksi pada bulan ini.',
+                    text: 'Tidak ada transaksi pada periode ini.',
                   ),
                 ),
               )
@@ -183,7 +225,8 @@ class _Total extends StatelessWidget {
   final int value;
   final Gradient gradient;
 
-  const _Total({required this.label, required this.value, required this.gradient});
+  const _Total(
+      {required this.label, required this.value, required this.gradient});
 
   @override
   Widget build(BuildContext context) {
@@ -193,14 +236,17 @@ class _Total extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: const TextStyle(color: Colors.white70, fontSize: 12)),
+          Text(label,
+              style: const TextStyle(color: Colors.white70, fontSize: 12)),
           const SizedBox(height: 4),
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
             child: Text(rupiah(value),
                 style: const TextStyle(
-                    color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16)),
+                    color: Colors.white,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 16)),
           ),
         ],
       ),
