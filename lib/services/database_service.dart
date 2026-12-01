@@ -1,15 +1,17 @@
+import 'package:flutter/material.dart' show Icons;
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
-import '../models/models.dart';
+import '../models/models.dart'
+    show
+        Account,
+        AccountType,
+        AppException,
+        Budget,
+        Category,
+        SavingMutation,
+        TransactionItem;
 import '../utils/icons.dart';
-
-class AppException implements Exception {
-  final String message;
-  const AppException(this.message);
-  @override
-  String toString() => message;
-}
 
 class DatabaseService {
   static final DatabaseService instance = DatabaseService._();
@@ -38,8 +40,7 @@ class DatabaseService {
         name TEXT NOT NULL,
         type TEXT NOT NULL,
         balance INTEGER NOT NULL DEFAULT 0,
-        icon_code INTEGER NOT NULL,
-        color_value INTEGER NOT NULL,
+        color INTEGER NOT NULL DEFAULT 4,
         sort_order INTEGER NOT NULL DEFAULT 0,
         is_deleted INTEGER NOT NULL DEFAULT 0
       )
@@ -50,8 +51,8 @@ class DatabaseService {
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         name TEXT NOT NULL,
         type TEXT NOT NULL,
-        icon_code INTEGER NOT NULL,
-        color_value INTEGER NOT NULL,
+        icon INTEGER NOT NULL DEFAULT 0,
+        color INTEGER NOT NULL DEFAULT 0,
         is_deleted INTEGER NOT NULL DEFAULT 0
       )
     ''');
@@ -66,7 +67,8 @@ class DatabaseService {
         amount INTEGER NOT NULL,
         admin_fee INTEGER NOT NULL DEFAULT 0,
         date TEXT NOT NULL,
-        note TEXT NOT NULL DEFAULT ''
+        note TEXT NOT NULL DEFAULT '',
+        created_at TEXT
       )
     ''');
 
@@ -112,47 +114,43 @@ class DatabaseService {
         name: 'Dompet Tunai',
         type: AccountType.cash,
         balance: 0,
-        iconCode: Icons.account_balance_wallet_rounded.codePoint,
-        colorValue: 0xFF7C3AED,
-        sortOrder: 0,
+        color: AccountType.defaultColorIndex(AccountType.cash),
       ),
       Account(
         id: 'bank',
         name: 'Rekening Bank',
         type: AccountType.bank,
         balance: 0,
-        iconCode: Icons.account_balance_rounded.codePoint,
-        colorValue: 0xFF2563EB,
-        sortOrder: 1,
+        color: AccountType.defaultColorIndex(AccountType.bank),
       ),
       Account(
-        id: 'ewallet',
+        id: 'wallet',
         name: 'E-Wallet',
-        type: AccountType.ewallet,
+        type: AccountType.wallet,
         balance: 0,
-        iconCode: Icons.qr_code_scanner_rounded.codePoint,
-        colorValue: 0xFF0EA5E9,
-        sortOrder: 2,
+        color: AccountType.defaultColorIndex(AccountType.wallet),
       ),
     ];
-    for (final a in defaultAccounts) {
-      await d.insert('accounts', a.toMap());
+    for (var i = 0; i < defaultAccounts.length; i++) {
+      final map = Map<String, Object?>.from(defaultAccounts[i].toMap())
+        ..['sort_order'] = i;
+      await d.insert('accounts', map);
     }
 
     final defaultCategories = >[
-      {'name': 'Gaji', 'type': 'income', 'icon_code': iconCodeAt(0), 'color_value': colorAt(0).toARGB32(), 'is_deleted': 0},
-      {'name': 'Bonus & THR', 'type': 'income', 'icon_code': iconCodeAt(1), 'color_value': colorAt(1).toARGB32(), 'is_deleted': 0},
-      {'name': 'Usaha / Freelance', 'type': 'income', 'icon_code': iconCodeAt(2), 'color_value': colorAt(2).toARGB32(), 'is_deleted': 0},
-      {'name': 'Hadiah / Lainnya', 'type': 'income', 'icon_code': iconCodeAt(3), 'color_value': colorAt(3).toARGB32(), 'is_deleted': 0},
+      {'name': 'Gaji', 'type': 'income', 'icon': 0, 'color': 0, 'is_deleted': 0},
+      {'name': 'Bonus & THR', 'type': 'income', 'icon': 1, 'color': 1, 'is_deleted': 0},
+      {'name': 'Usaha / Freelance', 'type': 'income', 'icon': 2, 'color': 2, 'is_deleted': 0},
+      {'name': 'Hadiah / Lainnya', 'type': 'income', 'icon': 3, 'color': 3, 'is_deleted': 0},
 
-      {'name': 'Makan & Minum', 'type': 'expense', 'icon_code': iconCodeAt(4), 'color_value': colorAt(4).toARGB32(), 'is_deleted': 0},
-      {'name': 'Transportasi', 'type': 'expense', 'icon_code': iconCodeAt(5), 'color_value': colorAt(5).toARGB32(), 'is_deleted': 0},
-      {'name': 'Belanja Bulanan', 'type': 'expense', 'icon_code': iconCodeAt(6), 'color_value': colorAt(6).toARGB32(), 'is_deleted': 0},
-      {'name': 'Tagihan & Kuota', 'type': 'expense', 'icon_code': iconCodeAt(7), 'color_value': colorAt(7).toARGB32(), 'is_deleted': 0},
-      {'name': 'Kesehatan', 'type': 'expense', 'icon_code': iconCodeAt(8), 'color_value': colorAt(8).toARGB32(), 'is_deleted': 0},
-      {'name': 'Hiburan & Nongkrong', 'type': 'expense', 'icon_code': iconCodeAt(9), 'color_value': colorAt(9).toARGB32(), 'is_deleted': 0},
-      {'name': 'Cicilan / Hutang', 'type': 'expense', 'icon_code': iconCodeAt(10), 'color_value': colorAt(10).toARGB32(), 'is_deleted': 0},
-      {'name': 'Lainnya', 'type': 'expense', 'icon_code': iconCodeAt(11), 'color_value': colorAt(11).toARGB32(), 'is_deleted': 0},
+      {'name': 'Makan & Minum', 'type': 'expense', 'icon': 4, 'color': 4, 'is_deleted': 0},
+      {'name': 'Transportasi', 'type': 'expense', 'icon': 5, 'color': 5, 'is_deleted': 0},
+      {'name': 'Belanja Bulanan', 'type': 'expense', 'icon': 6, 'color': 6, 'is_deleted': 0},
+      {'name': 'Tagihan & Kuota', 'type': 'expense', 'icon': 7, 'color': 7, 'is_deleted': 0},
+      {'name': 'Kesehatan', 'type': 'expense', 'icon': 8, 'color': 8, 'is_deleted': 0},
+      {'name': 'Hiburan & Nongkrong', 'type': 'expense', 'icon': 9, 'color': 9, 'is_deleted': 0},
+      {'name': 'Cicilan / Hutang', 'type': 'expense', 'icon': 10, 'color': 10, 'is_deleted': 0},
+      {'name': 'Lainnya', 'type': 'expense', 'icon': 11, 'color': 11, 'is_deleted': 0},
     ];
     for (final c in defaultCategories) {
       await d.insert('categories', c);
@@ -222,8 +220,8 @@ class DatabaseService {
         'name': a.name,
         'type': a.type,
         'balance': a.balance,
-        'icon_code': a.iconCode,
-        'color_value': a.colorValue,
+        'color': a.color,
+        'is_deleted': a.isDeleted ? 1 : 0,
       },
       where: 'id = ?',
       whereArgs: [a.id],
