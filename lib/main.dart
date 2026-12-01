@@ -22,15 +22,24 @@ class KyWalletApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final settings = context.watch<AppController>().settings;
+    final controller = context.watch<AppController>();
+    final settings = controller.settings;
+    final themeSpec = controller.activeThemeSpec;
     final accent = accentColorAt(settings.accentColorIndex);
 
     return MaterialApp(
       title: 'KyWallet',
       debugShowCheckedModeBanner: false,
       themeMode: settings.themeMode,
-      theme: buildTheme(seedColor: accent),
-      darkTheme: buildDarkTheme(seedColor: accent),
+      theme: buildTheme(
+        seedColor: accent,
+        scaffoldBg: themeSpec.lightBg,
+      ),
+      darkTheme: buildDarkTheme(
+        seedColor: accent,
+        scaffoldBg: themeSpec.darkBg,
+        cardBg: themeSpec.darkCard,
+      ),
       home: const SplashScreen(),
     );
   }
