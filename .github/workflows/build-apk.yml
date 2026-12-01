@@ -25,16 +25,15 @@ jobs:
           channel: 'stable'
           cache: true
 
-      - name: Restore missing Gradle wrapper
+      - name: Sync Gradle wrapper
         run: |
-          if [ ! -f android/gradlew ]; then
-            flutter create /tmp/dummy_app --platforms=android
-            cp /tmp/dummy_app/android/gradlew android/gradlew
-            cp /tmp/dummy_app/android/gradlew.bat android/gradlew.bat
-            mkdir -p android/gradle/wrapper
-            cp /tmp/dummy_app/android/gradle/wrapper/gradle-wrapper.jar android/gradle/wrapper/gradle-wrapper.jar
-            chmod +x android/gradlew
-          fi
+          flutter create /tmp/dummy_app --platforms=android
+          cp /tmp/dummy_app/android/gradlew android/gradlew
+          cp /tmp/dummy_app/android/gradlew.bat android/gradlew.bat
+          mkdir -p android/gradle/wrapper
+          cp /tmp/dummy_app/android/gradle/wrapper/gradle-wrapper.jar android/gradle/wrapper/gradle-wrapper.jar
+          cp /tmp/dummy_app/android/gradle/wrapper/gradle-wrapper.properties android/gradle/wrapper/gradle-wrapper.properties
+          chmod +x android/gradlew
 
       - name: Install dependencies
         run: flutter pub get
