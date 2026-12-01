@@ -42,10 +42,13 @@ class DashboardScreen extends StatelessWidget {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final inkColor = isDark ? Colors.white : AppColors.ink;
     final mutedColor = isDark ? Colors.white60 : AppColors.muted;
-    final accentGradient = mainGradientFor(c.settings.accentColorIndex);
-    final accent = accentColorAt(c.settings.accentColorIndex);
     final themeIcons = c.activeThemeIcons;
     final themeSpec = c.activeThemeSpec;
+    final accentGradient =
+        themedMainGradient(themeSpec, c.settings.accentColorIndex);
+    final accent = accentColorAt(c.settings.accentColorIndex);
+    final incomeGradient = themedIncomeGradient(themeSpec);
+    final expenseGradient = themedExpenseGradient(themeSpec);
 
     return SafeArea(
       child: ListView(
@@ -152,7 +155,7 @@ class DashboardScreen extends StatelessWidget {
                 child: _ActionButton(
                   label: 'Masuk',
                   icon: themeIcons.income,
-                  gradient: kIncomeGradient,
+                  gradient: incomeGradient,
                   onTap: () => _open(context, 'income'),
                 ),
               ),
@@ -161,7 +164,7 @@ class DashboardScreen extends StatelessWidget {
                 child: _ActionButton(
                   label: 'Keluar',
                   icon: themeIcons.expense,
-                  gradient: kExpenseGradient,
+                  gradient: expenseGradient,
                   onTap: () => _open(context, 'expense'),
                 ),
               ),
@@ -173,7 +176,7 @@ class DashboardScreen extends StatelessWidget {
                   gradient: LinearGradient(
                     begin: Alignment.topLeft,
                     end: Alignment.bottomRight,
-                    colors: [accent, AppColors.blue],
+                    colors: [themeSpec.primaryColor, accent],
                   ),
                   onTap: () => _open(context, 'transfer'),
                 ),
