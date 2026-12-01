@@ -56,7 +56,6 @@ class _HomeShellState extends State<HomeShell> {
       extendBody: true,
       body: LiquidBackdrop(
         accentColor: accent,
-        secondaryColor: themeSpec.wallpaperBottomOrb,
         child: LiquidMenuSwitcher(
           currentIndex: _index,
           duration: const Duration(milliseconds: 280),
