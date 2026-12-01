@@ -161,10 +161,12 @@ class Category {
 
 class TransactionItem {
   final int? id;
-  final String type; // income | expense
-  final String accountId;
-  final int categoryId;
+  final String type; // income | expense | transfer
+  final String accountId; // akun sumber (atau akun transaksi)
+  final String? toAccountId; // akun tujuan khusus untuk type == 'transfer'
+  final int categoryId; // 0 jika transfer
   final int amount;
+  final int adminFee; // biaya admin opsional saat transfer
   final DateTime date;
   final String note;
 
@@ -172,20 +174,26 @@ class TransactionItem {
     this.id,
     required this.type,
     required this.accountId,
+    this.toAccountId,
     required this.categoryId,
     required this.amount,
+    this.adminFee = 0,
     required this.date,
     this.note = '',
   });
 
   bool get isIncome => type == 'income';
+  bool get isExpense => type == 'expense';
+  bool get isTransfer => type == 'transfer';
 
   factory TransactionItem.fromMap(Map<String, Object?> m) => TransactionItem(
         id: m['id'] as int,
         type: m['type'] as String,
         accountId: m['account_id'] as String,
-        categoryId: m['category_id'] as int,
+        toAccountId: m['to_account_id'] as String?,
+        categoryId: (m['category_id'] as int?) ?? 0,
         amount: m['amount'] as int,
+        adminFee: (m['admin_fee'] as int?) ?? 0,
         date: DateTime.parse(m['date'] as String),
         note: (m['note'] as String?) ?? '',
       );
@@ -194,8 +202,10 @@ class TransactionItem {
         if (id != null) 'id': id,
         'type': type,
         'account_id': accountId,
+        'to_account_id': toAccountId,
         'category_id': categoryId,
         'amount': amount,
+        'admin_fee': adminFee,
         'date': date.toIso8601String(),
         'note': note,
         'created_at': DateTime.now().toIso8601String(),
@@ -204,11 +214,16 @@ class TransactionItem {
 
 class Budget {
   final int? id;
-  final String month; // yyyy-MM
-  final int? categoryId; // null = anggaran total bulanan
+  final String month; // kunci periode (yyyy-MM atau custom:yyyyMMdd-yyyyMMdd)
+  final int? categoryId; // null = anggaran total periode
   final int amount;
 
-  const Budget({this.id, required this.month, this.categoryId, required this.amount});
+  const Budget({
+    this.id,
+    required this.month,
+    this.categoryId,
+    required this.amount,
+  });
 
   factory Budget.fromMap(Map<String, Object?> m) => Budget(
         id: m['id'] as int,
@@ -216,6 +231,98 @@ class Budget {
         categoryId: m['category_id'] as int?,
         amount: m['amount'] as int,
       );
+}
+
+class BudgetPeriod {
+  final DateTime start;
+  final DateTime end;
+  final String key;
+  final bool isCustom;
+
+  const BudgetPeriod({
+    required this.start,
+    required this.end,
+    required this.key,
+    this.isCustom = false,
+  });
+
+  /// Menghitung jendela siklus bulanan berdasarkan tanggal mulai (misal: tgl 10 -> 10 bulan ini s.d. 9 bulan depan).
+  factory BudgetPeriod.fromCycle(DateTime anchorMonth, int startDay) {
+    final safeDay = startDay.clamp(1, 28);
+    final start = DateTime(anchorMonth.year, anchorMonth.month, safeDay);
+    final nextMonth = DateTime(anchorMonth.year, anchorMonth.month + 1, safeDay);
+    final end = nextMonth.subtract(const Duration(seconds: 1));
+    final mm = anchorMonth.month.toString().padLeft(2, '0');
+    return BudgetPeriod(
+      start: start,
+      end: end,
+      key: '${anchorMonth.year}-$mm',
+      isCustom: false,
+    );
+  }
+
+  /// Rentang tanggal bebas yang dipilih langsung oleh user.
+  factory BudgetPeriod.custom(DateTime startDate, DateTime endDate) {
+    final s = DateTime(startDate.year, startDate.month, startDate.day);
+    final rawEnd = DateTime(endDate.year, endDate.month, endDate.day, 23, 59, 59);
+    final e = rawEnd.isBefore(s)
+        ? DateTime(s.year, s.month, s.day, 23, 59, 59)
+        : rawEnd;
+    String fmt(DateTime d) =>
+        '${d.year}${d.month.toString().padLeft(2, '0')}${d.day.toString().padLeft(2, '0')}';
+    return BudgetPeriod(
+      start: s,
+      end: e,
+      key: 'custom:${fmt(s)}-${fmt(e)}',
+      isCustom: true,
+    );
+  }
+
+  int get totalDays => end.difference(start).inDays + 1;
+}
+
+class AppSettings {
+  final ThemeMode themeMode;
+  final int accentColorIndex; // indeks ke kCategoryColors
+  final int budgetStartDay; // 1..28
+  final bool useCustomRange;
+  final DateTime? customStartDate;
+  final DateTime? customEndDate;
+  final int budgetAlertPercent; // misal 80%
+  final int defaultTabIndex; // 0..3
+
+  const AppSettings({
+    this.themeMode = ThemeMode.system,
+    this.accentColorIndex = 0,
+    this.budgetStartDay = 1,
+    this.useCustomRange = false,
+    this.customStartDate,
+    this.customEndDate,
+    this.budgetAlertPercent = 80,
+    this.defaultTabIndex = 0,
+  });
+
+  AppSettings copyWith({
+    ThemeMode? themeMode,
+    int? accentColorIndex,
+    int? budgetStartDay,
+    bool? useCustomRange,
+    DateTime? customStartDate,
+    DateTime? customEndDate,
+    int? budgetAlertPercent,
+    int? defaultTabIndex,
+  }) {
+    return AppSettings(
+      themeMode: themeMode ?? this.themeMode,
+      accentColorIndex: accentColorIndex ?? this.accentColorIndex,
+      budgetStartDay: budgetStartDay ?? this.budgetStartDay,
+      useCustomRange: useCustomRange ?? this.useCustomRange,
+      customStartDate: customStartDate ?? this.customStartDate,
+      customEndDate: customEndDate ?? this.customEndDate,
+      budgetAlertPercent: budgetAlertPercent ?? this.budgetAlertPercent,
+      defaultTabIndex: defaultTabIndex ?? this.defaultTabIndex,
+    );
+  }
 }
 
 class SavingMutation {
@@ -245,6 +352,7 @@ class SavingMutation {
 }
 
 class CategoryUsage {
+  final int? categoryId;
   final String name;
   final Color color;
   final IconData icon;
@@ -253,6 +361,7 @@ class CategoryUsage {
   final double share; // persen dari total pengeluaran
 
   const CategoryUsage({
+    this.categoryId,
     required this.name,
     required this.color,
     required this.icon,
@@ -282,6 +391,7 @@ class EvalTx {
 
 class Evaluation {
   final DateTime month;
+  final BudgetPeriod? period;
   final int budget;
   final int spent;
   final int income;
@@ -291,6 +401,7 @@ class Evaluation {
 
   const Evaluation({
     required this.month,
+    this.period,
     required this.budget,
     required this.spent,
     required this.income,
