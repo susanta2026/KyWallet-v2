@@ -509,6 +509,39 @@ LinearGradient mainGradientFor(int accentIndex) {
   );
 }
 
+LinearGradient themedMainGradient(ThemePresetSpec spec, int accentIndex) {
+  final accent = accentColorAt(accentIndex);
+  return LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [spec.primaryColor, accent, spec.secondaryColor],
+  );
+}
+
+LinearGradient themedIncomeGradient(ThemePresetSpec spec) {
+  return LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [spec.primaryColor, AppColors.teal],
+  );
+}
+
+LinearGradient themedExpenseGradient(ThemePresetSpec spec) {
+  return LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [spec.secondaryColor, AppColors.red],
+  );
+}
+
+LinearGradient themedSavingsGradient(ThemePresetSpec spec) {
+  return LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [spec.secondaryColor, spec.primaryColor],
+  );
+}
+
 const LinearGradient kMainGradient = LinearGradient(
   begin: Alignment.topLeft,
   end: Alignment.bottomRight,
@@ -601,3 +634,4 @@ Color budgetColor(double ratio, {double warningRatio = 0.8}) {
   if (ratio >= warningRatio) return AppColors.yellow;
   return AppColors.green;
 }
+```[cite: 1]
