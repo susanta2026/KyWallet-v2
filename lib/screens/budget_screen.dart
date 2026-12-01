@@ -570,6 +570,7 @@ class BudgetScreen extends StatelessWidget {
     final inkColor = isDark ? Colors.white : AppColors.ink;
     final mutedColor = isDark ? Colors.white60 : AppColors.muted;
     final accent = accentColorAt(c.settings.accentColorIndex);
+    final themeIcons = c.activeThemeIcons;
 
     return SafeArea(
       child: ListView(
@@ -625,8 +626,8 @@ class BudgetScreen extends StatelessWidget {
             child: budget <= 0
                 ? Column(
                     children: [
-                      const EmptyState(
-                        icon: Icons.flag_rounded,
+                      EmptyState(
+                        icon: themeIcons.budgetOutlined,
                         text:
                             'Belum ada anggaran untuk periode ini. Atur anggaran total atau batas per kategori.',
                       ),
@@ -778,11 +779,11 @@ class BudgetScreen extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Row(
+                    Row(
                       children: [
-                        Icon(Icons.savings_rounded, color: Colors.white),
-                        SizedBox(width: 8),
-                        Text(
+                        Icon(themeIcons.spark, color: Colors.white),
+                        const SizedBox(width: 8),
+                        const Text(
                           'Anggaran surplus',
                           style: TextStyle(
                             color: Colors.white,
@@ -828,9 +829,9 @@ class BudgetScreen extends StatelessWidget {
             ],
           ),
           if (expenseCats.isEmpty)
-            const Panel(
+            Panel(
               child: EmptyState(
-                icon: Icons.category_rounded,
+                icon: themeIcons.category,
                 text: 'Belum ada kategori pengeluaran.',
               ),
             )
@@ -850,338 +851,4 @@ class BudgetScreen extends StatelessWidget {
                           children: [
                             CategoryAvatar(
                               icon: cat.iconData,
-                              color: cat.colorValue,
-                              size: 40,
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    cat.name,
-                                    style: TextStyle(
-                                      fontWeight: FontWeight.w700,
-                                      color: inkColor,
-                                    ),
-                                  ),
-                                  Text(
-                                    limit > 0
-                                        ? '${rupiah(used)} / ${rupiah(limit)}'
-                                        : 'Terpakai ${rupiah(used)} \u2022 belum ada batas',
-                                    style: TextStyle(
-                                      color: mutedColor,
-                                      fontSize: 12,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            PopupMenuButton<String>(
-                              icon: Icon(
-                                Icons.more_vert_rounded,
-                                size: 20,
-                                color: mutedColor,
-                              ),
-                              onSelected: (value) {
-                                if (value == 'limit') {
-                                  _editCategoryLimit(context, c, cat);
-                                } else if (value == 'edit') {
-                                  _openCategoryForm(context, c, existing: cat);
-                                } else if (value == 'delete') {
-                                  _deleteCategory(context, c, cat);
-                                }
-                              },
-                              itemBuilder: (_) => const [
-                                PopupMenuItem(
-                                  value: 'limit',
-                                  child: Text('Atur batas anggaran'),
-                                ),
-                                PopupMenuItem(
-                                  value: 'edit',
-                                  child: Text('Edit nama, ikon & warna'),
-                                ),
-                                PopupMenuItem(
-                                  value: 'delete',
-                                  child: Text(
-                                    'Hapus kategori',
-                                    style: TextStyle(color: AppColors.red),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ],
-                        ),
-                        if (limit > 0) ...[
-                          const SizedBox(height: 10),
-                          BudgetBar(spent: used, limit: limit, height: 8),
-                        ],
-                      ],
-                    );
-                  },
-                ),
-              ),
-
-          // ---------------- Tabungan
-          const SectionTitle('Tabungan'),
-          Panel(
-            gradient: kSavingsGradient,
-            padding: const EdgeInsets.all(20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Row(
-                  children: [
-                    Icon(Icons.savings_rounded, color: Colors.white),
-                    SizedBox(width: 8),
-                    Text(
-                      'Kantong tabungan',
-                      style: TextStyle(color: Colors.white70, fontSize: 14),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  child: Text(
-                    rupiah(c.savingsBalance),
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 30,
-                      fontWeight: FontWeight.w800,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                Row(
-                  children: [
-                    Expanded(
-                      child: FilledButton.icon(
-                        onPressed: () => _saving(context, c, 'in'),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: Colors.white,
-                          foregroundColor: AppColors.purple,
-                        ),
-                        icon: const Icon(Icons.add_rounded),
-                        label: const Text('Setor'),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: FilledButton.icon(
-                        onPressed: () => _saving(context, c, 'out'),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: Colors.white24,
-                          foregroundColor: Colors.white,
-                        ),
-                        icon: const Icon(Icons.remove_rounded),
-                        label: const Text('Tarik'),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
-            child: Text(
-              'Tabungan adalah kantong pencatatan; saldo akun Cash/Wallet/Rekening tidak berubah saat sisa anggaran dipindahkan.',
-              style: TextStyle(color: mutedColor, fontSize: 11),
-            ),
-          ),
-          const SectionTitle('Riwayat mutasi tabungan'),
-          if (c.savings.isEmpty)
-            const Panel(
-              child: EmptyState(
-                icon: Icons.history_rounded,
-                text: 'Belum ada mutasi tabungan.',
-              ),
-            )
-          else
-            for (final s in c.savings.take(30)) _SavingTile(item: s),
-        ],
-      ),
-    );
-  }
-}
-
-class _GlassActionTile extends StatelessWidget {
-  final Color accent;
-  final IconData? icon;
-  final Color? colorSwatch;
-  final String label;
-  final VoidCallback onTap;
-
-  const _GlassActionTile({
-    required this.accent,
-    this.icon,
-    this.colorSwatch,
-    required this.label,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final inkColor = isDark ? Colors.white : AppColors.ink;
-    final radius = BorderRadius.circular(16);
-
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        borderRadius: radius,
-        onTap: () {
-          HapticFeedback.selectionClick();
-          onTap();
-        },
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-          decoration: BoxDecoration(
-            borderRadius: radius,
-            color: isDark
-                ? Colors.white.withValues(alpha: 0.06)
-                : Colors.white.withValues(alpha: 0.78),
-            border: Border.all(
-              color: isDark
-                  ? Colors.white.withValues(alpha: 0.16)
-                  : Colors.white.withValues(alpha: 0.92),
-            ),
-          ),
-          child: Row(
-            children: [
-              if (colorSwatch != null)
-                Container(
-                  width: 22,
-                  height: 22,
-                  decoration: BoxDecoration(
-                    color: colorSwatch,
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.7),
-                      width: 1.5,
-                    ),
-                  ),
-                )
-              else
-                Icon(icon ?? Icons.category_rounded, color: accent, size: 22),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: inkColor,
-                  ),
-                ),
-              ),
-              Icon(Icons.chevron_right_rounded, size: 18, color: inkColor),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _BudgetGlassSheet extends StatelessWidget {
-  final Widget child;
-
-  const _BudgetGlassSheet({required this.child});
-
-  @override
-  Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final radius = BorderRadius.circular(28);
-
-    return ClipRRect(
-      borderRadius: radius,
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-        child: Container(
-          padding: const EdgeInsets.fromLTRB(18, 12, 18, 20),
-          decoration: BoxDecoration(
-            borderRadius: radius,
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: isDark
-                  ? [
-                      const Color(0xFF1E2230).withValues(alpha: 0.9),
-                      const Color(0xFF141722).withValues(alpha: 0.85),
-                    ]
-                  : [
-                      Colors.white.withValues(alpha: 0.94),
-                      Colors.white.withValues(alpha: 0.84),
-                    ],
-            ),
-            border: Border.all(
-              color: isDark
-                  ? Colors.white.withValues(alpha: 0.22)
-                  : Colors.white.withValues(alpha: 0.95),
-            ),
-          ),
-          child: child,
-        ),
-      ),
-    );
-  }
-}
-
-class _SavingTile extends StatelessWidget {
-  final SavingMutation item;
-
-  const _SavingTile({required this.item});
-
-  @override
-  Widget build(BuildContext context) {
-    final color = item.isIn ? AppColors.teal : AppColors.orange;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final inkColor = isDark ? Colors.white : AppColors.ink;
-    final mutedColor = isDark ? Colors.white60 : AppColors.muted;
-
-    return Panel(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(12),
-      child: Row(
-        children: [
-          CategoryAvatar(
-            icon: item.isIn
-                ? Icons.south_west_rounded
-                : Icons.north_east_rounded,
-            color: color,
-            size: 40,
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  item.note,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontWeight: FontWeight.w700,
-                    color: inkColor,
-                  ),
-                ),
-                Text(
-                  dateLabel(item.date),
-                  style: TextStyle(color: mutedColor, fontSize: 12),
-                ),
-              ],
-            ),
-          ),
-          Text(
-            '${item.isIn ? '+' : '-'}${rupiah(item.amount)}',
-            style: TextStyle(fontWeight: FontWeight.w800, color: color),
-          ),
-        ],
-      ),
-    );
-  }
-}
+                              color: cat.color
