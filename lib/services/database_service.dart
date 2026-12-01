@@ -17,7 +17,7 @@ class DatabaseService {
     final path = p.join(await getDatabasesPath(), 'kywallet.db');
     return openDatabase(
       path,
-      version: 2,
+      version: 3,
       onConfigure: (d) async => d.execute('PRAGMA foreign_keys = ON'),
       onCreate: _onCreate,
       onUpgrade: _onUpgrade,
@@ -46,14 +46,17 @@ class DatabaseService {
     await d.execute('''
       CREATE TABLE transactions (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
-        type TEXT NOT NULL CHECK (type IN ('income','expense')),
+        type TEXT NOT NULL CHECK (type IN ('income','expense','transfer')),
         account_id TEXT NOT NULL,
-        category_id INTEGER NOT NULL,
+        to_account_id TEXT,
+        category_id INTEGER,
         amount INTEGER NOT NULL CHECK (amount > 0),
+        admin_fee INTEGER NOT NULL DEFAULT 0 CHECK (admin_fee >= 0),
         date TEXT NOT NULL,
         note TEXT NOT NULL DEFAULT '',
         created_at TEXT NOT NULL,
         FOREIGN KEY (account_id) REFERENCES accounts (id),
+        FOREIGN KEY (to_account_id) REFERENCES accounts (id),
         FOREIGN KEY (category_id) REFERENCES categories (id)
       )''');
     await d.execute('CREATE INDEX idx_tx_date ON transactions (date)');
@@ -149,6 +152,35 @@ class DatabaseService {
       await d.update('accounts', {'type': AccountType.bank, 'color': 1},
           where: "id = 'bank'");
     }
+    if (oldVersion < 3) {
+      // Migrasi tabel transactions agar mendukung tipe 'transfer', to_account_id,
+      // admin_fee, dan category_id opsional (NULL) tanpa menghapus data lama.
+      await d.execute('''
+        CREATE TABLE transactions_new (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          type TEXT NOT NULL CHECK (type IN ('income','expense','transfer')),
+          account_id TEXT NOT NULL,
+          to_account_id TEXT,
+          category_id INTEGER,
+          amount INTEGER NOT NULL CHECK (amount > 0),
+          admin_fee INTEGER NOT NULL DEFAULT 0 CHECK (admin_fee >= 0),
+          date TEXT NOT NULL,
+          note TEXT NOT NULL DEFAULT '',
+          created_at TEXT NOT NULL,
+          FOREIGN KEY (account_id) REFERENCES accounts (id),
+          FOREIGN KEY (to_account_id) REFERENCES accounts (id),
+          FOREIGN KEY (category_id) REFERENCES categories (id)
+        )''');
+      await d.execute('''
+        INSERT INTO transactions_new
+          (id, type, account_id, to_account_id, category_id, amount, admin_fee, date, note, created_at)
+        SELECT
+          id, type, account_id, NULL, category_id, amount, 0, date, note, created_at
+        FROM transactions''');
+      await d.execute('DROP TABLE transactions');
+      await d.execute('ALTER TABLE transactions_new RENAME TO transactions');
+      await d.execute('CREATE INDEX idx_tx_date ON transactions (date)');
+    }
   }
 
   // ---------------------------------------------------------------- Akun / Wallet
@@ -191,6 +223,50 @@ class DatabaseService {
         where: 'id = ?', whereArgs: [accountId]);
   }
 
+  /// Menghitung efek perubahan saldo untuk income, expense, maupun transfer.
+  Future<void> _applyEffect(
+    DatabaseExecutor txn,
+    TransactionItem t, {
+    required bool reverse,
+  }) async {
+    if (t.isTransfer) {
+      final dest = t.toAccountId;
+      if (!reverse) {
+        if (dest == null || dest.isEmpty) {
+          throw const AppException('Akun tujuan transfer harus dipilih.');
+        }
+        if (dest == t.accountId) {
+          throw const AppException('Akun asal dan akun tujuan tidak boleh sama.');
+        }
+        if (t.adminFee < 0) {
+          throw const AppException('Biaya admin tidak boleh negatif.');
+        }
+      }
+      final totalOut = t.amount + t.adminFee;
+      await _apply(txn, t.accountId, reverse ? totalOut : -totalOut);
+      if (dest != null && dest.isNotEmpty) {
+        await _apply(txn, dest, reverse ? -t.amount : t.amount);
+      }
+      return;
+    }
+
+    final delta = t.isIncome ? t.amount : -t.amount;
+    await _apply(txn, t.accountId, reverse ? -delta : delta);
+  }
+
+  Map<String, Object?> _normalizeTxValues(TransactionItem t, {bool removeId = false}) {
+    final values = t.toMap();
+    if (removeId) values.remove('id');
+    if (t.isTransfer || t.categoryId <= 0) {
+      values['category_id'] = null;
+    }
+    if (!t.isTransfer) {
+      values['to_account_id'] = null;
+      values['admin_fee'] = 0;
+    }
+    return values;
+  }
+
   // ------------------------------------------------------------ Kategori
   Future<List<Category>> getCategories() async {
     final d = await db;
@@ -212,6 +288,19 @@ class DatabaseService {
   Future<void> softDeleteCategory(int id) async {
     final d = await db;
     await d.transaction((txn) async {
+      final rows = await txn.query('categories',
+          columns: ['type'], where: 'id = ?', whereArgs: [id]);
+      if (rows.isEmpty) return;
+      final type = rows.first['type'] as String;
+      final remaining = await txn.query(
+        'categories',
+        columns: ['id'],
+        where: 'type = ? AND is_deleted = 0 AND id != ?',
+        whereArgs: [type, id],
+      );
+      if (remaining.isEmpty) {
+        throw const AppException('Minimal harus tersisa 1 kategori aktif.');
+      }
       await txn.update('categories', {'is_deleted': 1}, where: 'id = ?', whereArgs: [id]);
       await txn.delete('budgets', where: 'category_id = ?', whereArgs: [id]);
     });
@@ -224,20 +313,32 @@ class DatabaseService {
     return rows.map(TransactionItem.fromMap).toList();
   }
 
+  Future<List<TransactionItem>> getTransactionsInRange(
+      DateTime start, DateTime end) async {
+    final d = await db;
+    final rows = await d.query(
+      'transactions',
+      where: 'date >= ? AND date <= ?',
+      whereArgs: [start.toIso8601String(), end.toIso8601String()],
+      orderBy: 'date DESC, id DESC',
+    );
+    return rows.map(TransactionItem.fromMap).toList();
+  }
+
   Future<void> addTransaction(TransactionItem t) async {
     final d = await db;
     await d.transaction((txn) async {
-      await _apply(txn, t.accountId, t.isIncome ? t.amount : -t.amount);
-      await txn.insert('transactions', t.toMap());
+      await _applyEffect(txn, t, reverse: false);
+      await txn.insert('transactions', _normalizeTxValues(t));
     });
   }
 
   Future<void> updateTransaction(TransactionItem old, TransactionItem nw) async {
     final d = await db;
     await d.transaction((txn) async {
-      await _apply(txn, old.accountId, old.isIncome ? -old.amount : old.amount);
-      await _apply(txn, nw.accountId, nw.isIncome ? nw.amount : -nw.amount);
-      final values = nw.toMap()..remove('id');
+      await _applyEffect(txn, old, reverse: true);
+      await _applyEffect(txn, nw, reverse: false);
+      final values = _normalizeTxValues(nw, removeId: true);
       await txn.update('transactions', values, where: 'id = ?', whereArgs: [old.id]);
     });
   }
@@ -245,7 +346,7 @@ class DatabaseService {
   Future<void> deleteTransaction(TransactionItem t) async {
     final d = await db;
     await d.transaction((txn) async {
-      await _apply(txn, t.accountId, t.isIncome ? -t.amount : t.amount);
+      await _applyEffect(txn, t, reverse: true);
       await txn.delete('transactions', where: 'id = ?', whereArgs: [t.id]);
     });
   }
@@ -257,7 +358,7 @@ class DatabaseService {
     return rows.map(Budget.fromMap).toList();
   }
 
-  /// [categoryId] null = anggaran total bulanan. [amount] <= 0 menghapus.
+  /// [categoryId] null = anggaran total periode. [amount] <= 0 menghapus.
   Future<void> setBudget(String month, int? categoryId, int amount) async {
     final d = await db;
     await d.transaction((txn) async {
@@ -305,20 +406,20 @@ class DatabaseService {
     });
   }
 
-  Future<Map<String, int>> getClosings() async {
+  Future> getClosings() async {
     final d = await db;
     final rows = await d.query('month_closings');
     return {for (final r in rows) r['month'] as String: r['surplus'] as int};
   }
 
-  /// Tutup buku: mencatat penutupan bulan dan memindahkan sisa anggaran
+  /// Tutup buku: mencatat penutupan periode dan memindahkan sisa anggaran
   /// ke tabungan dalam satu transaksi database.
   Future<void> closeMonth(String month, int budget, int spent, String note) async {
     final d = await db;
     await d.transaction((txn) async {
       final exist =
           await txn.query('month_closings', where: 'month = ?', whereArgs: [month]);
-      if (exist.isNotEmpty) throw const AppException('Bulan ini sudah ditutup.');
+      if (exist.isNotEmpty) throw const AppException('Periode ini sudah ditutup.');
       final surplus = budget - spent;
       if (surplus <= 0) {
         throw const AppException('Tidak ada sisa anggaran untuk dipindahkan ke tabungan.');
