@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
+import '../controllers/app_controller.dart';
 import '../theme/app_theme.dart';
 import 'budget_screen.dart';
 import 'dashboard_screen.dart';
@@ -15,7 +17,7 @@ class HomeShell extends StatefulWidget {
 }
 
 class _HomeShellState extends State<HomeShell> {
-  int _index = 0;
+  late int _index;
 
   static const List<Widget> _pages = <Widget>[
     DashboardScreen(),
@@ -26,38 +28,49 @@ class _HomeShellState extends State<HomeShell> {
   ];
 
   @override
+  void initState() {
+    super.initState();
+    final defaultTab = context.read<AppController>().settings.defaultTabIndex;
+    _index = defaultTab.clamp(0, _pages.length - 1);
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final c = context.watch<AppController>();
+    final accent = accentColorAt(c.settings.accentColorIndex);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
     return Scaffold(
       body: IndexedStack(index: _index, children: _pages),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
         onDestinationSelected: (i) => setState(() => _index = i),
-        backgroundColor: Colors.white,
-        indicatorColor: AppColors.purple.withValues(alpha: 0.15),
-        destinations: const [
+        backgroundColor: isDark ? AppColors.darkCard : Colors.white,
+        indicatorColor: accent.withValues(alpha: 0.15),
+        destinations: [
           NavigationDestination(
-            icon: Icon(Icons.dashboard_outlined),
-            selectedIcon: Icon(Icons.dashboard_rounded, color: AppColors.purple),
+            icon: const Icon(Icons.dashboard_outlined),
+            selectedIcon: Icon(Icons.dashboard_rounded, color: accent),
             label: 'Beranda',
           ),
           NavigationDestination(
-            icon: Icon(Icons.swap_vert_rounded),
-            selectedIcon: Icon(Icons.swap_vert_rounded, color: AppColors.purple),
+            icon: const Icon(Icons.swap_vert_rounded),
+            selectedIcon: Icon(Icons.swap_vert_rounded, color: accent),
             label: 'Transaksi',
           ),
           NavigationDestination(
-            icon: Icon(Icons.savings_outlined),
-            selectedIcon: Icon(Icons.savings_rounded, color: AppColors.purple),
+            icon: const Icon(Icons.savings_outlined),
+            selectedIcon: Icon(Icons.savings_rounded, color: accent),
             label: 'Anggaran',
           ),
           NavigationDestination(
-            icon: Icon(Icons.pie_chart_outline_rounded),
-            selectedIcon: Icon(Icons.pie_chart_rounded, color: AppColors.purple),
+            icon: const Icon(Icons.pie_chart_outline_rounded),
+            selectedIcon: Icon(Icons.pie_chart_rounded, color: accent),
             label: 'Laporan',
           ),
           NavigationDestination(
-            icon: Icon(Icons.settings_outlined),
-            selectedIcon: Icon(Icons.settings_rounded, color: AppColors.purple),
+            icon: const Icon(Icons.settings_outlined),
+            selectedIcon: Icon(Icons.settings_rounded, color: accent),
             label: 'Pengaturan',
           ),
         ],
