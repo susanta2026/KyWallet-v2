@@ -26,6 +26,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
 
   Future<void> _chooseType() async {
     final c = context.read<AppController>();
+    final themeIcons = c.activeThemeIcons;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final sheetBg = isDark ? AppColors.darkCard : Colors.white;
     final inkColor = isDark ? Colors.white : AppColors.ink;
@@ -55,12 +56,12 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                       gradient: kIncomeGradient,
                       onTap: () => Navigator.pop(ctx, 'income'),
                       padding: const EdgeInsets.symmetric(vertical: 18),
-                      child: const Column(
+                      child: Column(
                         children: [
-                          Icon(Icons.south_west_rounded,
+                          Icon(themeIcons.income,
                               color: Colors.white, size: 26),
-                          SizedBox(height: 6),
-                          Text('Pemasukan',
+                          const SizedBox(height: 6),
+                          const Text('Pemasukan',
                               style: TextStyle(
                                   color: Colors.white,
                                   fontWeight: FontWeight.w800,
@@ -75,12 +76,12 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                       gradient: kExpenseGradient,
                       onTap: () => Navigator.pop(ctx, 'expense'),
                       padding: const EdgeInsets.symmetric(vertical: 18),
-                      child: const Column(
+                      child: Column(
                         children: [
-                          Icon(Icons.north_east_rounded,
+                          Icon(themeIcons.expense,
                               color: Colors.white, size: 26),
-                          SizedBox(height: 6),
-                          Text('Pengeluaran',
+                          const SizedBox(height: 6),
+                          const Text('Pengeluaran',
                               style: TextStyle(
                                   color: Colors.white,
                                   fontWeight: FontWeight.w800,
@@ -95,12 +96,12 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
                       gradient: mainGradientFor(c.settings.accentColorIndex),
                       onTap: () => Navigator.pop(ctx, 'transfer'),
                       padding: const EdgeInsets.symmetric(vertical: 18),
-                      child: const Column(
+                      child: Column(
                         children: [
-                          Icon(Icons.swap_horiz_rounded,
+                          Icon(themeIcons.transactions,
                               color: Colors.white, size: 26),
-                          SizedBox(height: 6),
-                          Text('Pindah Dana',
+                          const SizedBox(height: 6),
+                          const Text('Pindah Dana',
                               style: TextStyle(
                                   color: Colors.white,
                                   fontWeight: FontWeight.w800,
@@ -131,6 +132,7 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final mutedColor = isDark ? Colors.white60 : AppColors.muted;
     final accent = accentColorAt(c.settings.accentColorIndex);
+    final themeIcons = c.activeThemeIcons;
 
     final children = <Widget>[];
     DateTime? last;
@@ -202,11 +204,11 @@ class _TransactionsScreenState extends State<TransactionsScreen> {
               ),
             ),
             if (items.isEmpty)
-              const Padding(
-                padding: EdgeInsets.only(top: 24),
+              Padding(
+                padding: const EdgeInsets.only(top: 24),
                 child: Panel(
                   child: EmptyState(
-                    icon: Icons.receipt_long_rounded,
+                    icon: themeIcons.transactionsOutlined,
                     text: 'Tidak ada transaksi pada periode ini.',
                   ),
                 ),
