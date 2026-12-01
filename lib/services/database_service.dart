@@ -1,4 +1,3 @@
-import 'package:flutter/material.dart' show Icons;
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart';
 
@@ -11,7 +10,8 @@ import '../models/models.dart'
         Category,
         SavingMutation,
         TransactionItem;
-import '../utils/icons.dart';
+
+typedef ClosingMap = Map<String, int>;
 
 class DatabaseService {
   static final DatabaseService instance = DatabaseService._();
@@ -142,7 +142,6 @@ class DatabaseService {
       {'name': 'Bonus & THR', 'type': 'income', 'icon': 1, 'color': 1, 'is_deleted': 0},
       {'name': 'Usaha / Freelance', 'type': 'income', 'icon': 2, 'color': 2, 'is_deleted': 0},
       {'name': 'Hadiah / Lainnya', 'type': 'income', 'icon': 3, 'color': 3, 'is_deleted': 0},
-
       {'name': 'Makan & Minum', 'type': 'expense', 'icon': 4, 'color': 4, 'is_deleted': 0},
       {'name': 'Transportasi', 'type': 'expense', 'icon': 5, 'color': 5, 'is_deleted': 0},
       {'name': 'Belanja Bulanan', 'type': 'expense', 'icon': 6, 'color': 6, 'is_deleted': 0},
@@ -199,8 +198,6 @@ class DatabaseService {
     }
   }
 
-  // ---------- ACCOUNTS ----------
-
   Future<List<Account>> getAccounts() async {
     final d = await db;
     final rows = await d.query('accounts', orderBy: 'sort_order ASC, name ASC');
@@ -241,8 +238,6 @@ class DatabaseService {
     );
   }
 
-  /// Menerapkan atau membatalkan dampak saldo transaksi secara atomik.
-  /// Jika [reverse] = true, efek transaksi dibalikkan.
   Future<void> _applyEffect(
     DatabaseExecutor txn,
     TransactionItem t, {
@@ -261,8 +256,6 @@ class DatabaseService {
       await _apply(txn, t.accountId, -t.amount * sign);
     }
   }
-
-  // ---------- CATEGORIES ----------
 
   Future<List<Category>> getCategories() async {
     final d = await db;
@@ -284,8 +277,6 @@ class DatabaseService {
     final d = await db;
     await d.update('categories', {'is_deleted': 1}, where: 'id = ?', whereArgs: [id]);
   }
-
-  // ---------- TRANSACTIONS ----------
 
   Future<List<TransactionItem>> getTransactions() async {
     final d = await db;
@@ -336,8 +327,6 @@ class DatabaseService {
     });
   }
 
-  // ---------- BUDGETS ----------
-
   Future<List<Budget>> getBudgets() async {
     final d = await db;
     final rows = await d.query('budgets');
@@ -379,8 +368,6 @@ class DatabaseService {
     }
   }
 
-  // ---------- SAVINGS & CLOSINGS ----------
-
   Future<List<SavingMutation>> getSavings() async {
     final d = await db;
     final rows = await d.query('savings', orderBy: 'date DESC, id DESC');
@@ -398,14 +385,16 @@ class DatabaseService {
     });
   }
 
-  Future getClosings() async {
+  Future<ClosingMap> getClosings() async {
     final d = await db;
     final rows = await d.query('month_closings');
-    return {for (final r in rows) r['month'] as String: r['surplus'] as int};
+    final map = <String, int>{};
+    for (final r in rows) {
+      map[r['month'] as String] = r['surplus'] as int;
+    }
+    return map;
   }
 
-  /// Tutup buku: mencatat penutupan periode dan memindahkan sisa anggaran
-  /// ke tabungan dalam satu transaksi database.
   Future<void> closeMonth(String month, int budget, int spent, String note) async {
     final d = await db;
     await d.transaction((txn) async {
