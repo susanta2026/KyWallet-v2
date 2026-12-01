@@ -21,6 +21,7 @@ class ReportScreen extends StatelessWidget {
 
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final mutedColor = isDark ? Colors.white60 : AppColors.muted;
+    final themeIcons = c.activeThemeIcons;
 
     return SafeArea(
       child: ListView(
@@ -89,9 +90,9 @@ class ReportScreen extends StatelessWidget {
           if (ev.hasBudget)
             EvaluationView(ev: ev)
           else
-            const Panel(
+            Panel(
               child: EmptyState(
-                icon: Icons.flag_rounded,
+                icon: themeIcons.budgetOutlined,
                 text:
                     'Atur anggaran di menu Anggaran untuk mendapatkan evaluasi otomatis.',
               ),
