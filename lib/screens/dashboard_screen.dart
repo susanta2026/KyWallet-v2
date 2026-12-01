@@ -19,16 +19,31 @@ class DashboardScreen extends StatelessWidget {
     ));
   }
 
+  DateTime _currentCycleMonth(AppController c) {
+    final now = DateTime.now();
+    final startDay = c.settings.budgetStartDay.clamp(1, 28);
+    if (now.day < startDay) {
+      return DateTime(now.year, now.month - 1);
+    }
+    return DateTime(now.year, now.month);
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.watch<AppController>();
-    final nowDate = DateTime.now();
-    final month = DateTime(nowDate.year, nowDate.month);
+    final month = _currentCycleMonth(c);
+    final periodText = c.periodLabel(month);
     final income = c.totalOf(month, 'income');
     final expense = c.totalOf(month, 'expense');
     final budget = c.effectiveBudget(month);
     final recent = c.transactions.take(5).toList();
     final wallets = c.activeAccounts;
+
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final inkColor = isDark ? Colors.white : AppColors.ink;
+    final mutedColor = isDark ? Colors.white60 : AppColors.muted;
+    final accentGradient = mainGradientFor(c.settings.accentColorIndex);
+    final accent = accentColorAt(c.settings.accentColorIndex);
 
     return SafeArea(
       child: ListView(
@@ -40,30 +55,35 @@ class DashboardScreen extends StatelessWidget {
                 width: 46,
                 height: 46,
                 decoration: BoxDecoration(
-                  gradient: kMainGradient,
+                  gradient: accentGradient,
                   borderRadius: BorderRadius.circular(16),
-                  boxShadow: kSoftShadow,
+                  boxShadow: isDark ? null : kSoftShadow,
                 ),
-                child: const Icon(Icons.account_balance_wallet_rounded, color: Colors.white),
+                child: const Icon(Icons.account_balance_wallet_rounded,
+                    color: Colors.white),
               ),
               const SizedBox(width: 12),
-              const Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('KyWallet',
-                      style: TextStyle(
-                          fontSize: 22,
-                          fontWeight: FontWeight.w800,
-                          color: AppColors.ink)),
-                  Text('Catatan keuangan offline',
-                      style: TextStyle(color: AppColors.muted, fontSize: 12)),
-                ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('KyWallet',
+                        style: TextStyle(
+                            fontSize: 22,
+                            fontWeight: FontWeight.w800,
+                            color: inkColor)),
+                    Text('Periode: $periodText',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: mutedColor, fontSize: 12)),
+                  ],
+                ),
               ),
             ],
           ),
           const SizedBox(height: 18),
           Panel(
-            gradient: kMainGradient,
+            gradient: accentGradient,
             padding: const EdgeInsets.all(22),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -75,7 +95,8 @@ class DashboardScreen extends StatelessWidget {
                     if (c.totalBalance < 0) ...[
                       const SizedBox(width: 8),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 2),
                         decoration: BoxDecoration(
                           color: AppColors.red.withValues(alpha: 0.85),
                           borderRadius: BorderRadius.circular(10),
@@ -95,7 +116,9 @@ class DashboardScreen extends StatelessWidget {
                   child: Text(
                     rupiah(c.totalBalance),
                     style: const TextStyle(
-                        color: Colors.white, fontSize: 34, fontWeight: FontWeight.w800),
+                        color: Colors.white,
+                        fontSize: 34,
+                        fontWeight: FontWeight.w800),
                   ),
                 ),
                 const SizedBox(height: 18),
@@ -104,7 +127,7 @@ class DashboardScreen extends StatelessWidget {
                     Expanded(
                       child: _MiniStat(
                         icon: Icons.south_west_rounded,
-                        label: 'Pemasukan bulan ini',
+                        label: 'Pemasukan periode ini',
                         value: rupiah(income),
                       ),
                     ),
@@ -112,7 +135,7 @@ class DashboardScreen extends StatelessWidget {
                     Expanded(
                       child: _MiniStat(
                         icon: Icons.north_east_rounded,
-                        label: 'Pengeluaran bulan ini',
+                        label: 'Pengeluaran periode ini',
                         value: rupiah(expense),
                       ),
                     ),
@@ -126,19 +149,32 @@ class DashboardScreen extends StatelessWidget {
             children: [
               Expanded(
                 child: _ActionButton(
-                  label: 'Pemasukan',
+                  label: 'Masuk',
                   icon: Icons.add_circle_rounded,
                   gradient: kIncomeGradient,
                   onTap: () => _open(context, 'income'),
                 ),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 10),
               Expanded(
                 child: _ActionButton(
-                  label: 'Pengeluaran',
+                  label: 'Keluar',
                   icon: Icons.remove_circle_rounded,
                   gradient: kExpenseGradient,
                   onTap: () => _open(context, 'expense'),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: _ActionButton(
+                  label: 'Pindah',
+                  icon: Icons.swap_horiz_rounded,
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [accent, AppColors.blue],
+                  ),
+                  onTap: () => _open(context, 'transfer'),
                 ),
               ),
             ],
@@ -165,7 +201,7 @@ class DashboardScreen extends StatelessWidget {
             ),
           ),
           if (budget > 0) ...[
-            const SectionTitle('Anggaran bulan ini'),
+            const SectionTitle('Anggaran periode ini'),
             Panel(
               child: Column(
                 children: [
@@ -174,15 +210,16 @@ class DashboardScreen extends StatelessWidget {
                       Expanded(
                         child: Text(
                           '${rupiah(expense)} dari ${rupiah(budget)}',
-                          style: const TextStyle(
-                              fontWeight: FontWeight.w700, color: AppColors.ink),
+                          style: TextStyle(
+                              fontWeight: FontWeight.w700, color: inkColor),
                         ),
                       ),
                       Text(
                         '${percentText(expense * 100 / budget)}%',
                         style: TextStyle(
                           fontWeight: FontWeight.w800,
-                          color: budgetColor(expense / budget),
+                          color: budgetColor(expense / budget,
+                              warningRatio: c.warningRatio),
                         ),
                       ),
                     ],
@@ -200,7 +237,8 @@ class DashboardScreen extends StatelessWidget {
             const Panel(
               child: EmptyState(
                 icon: Icons.receipt_long_rounded,
-                text: 'Belum ada transaksi. Mulai catat pemasukan atau pengeluaran pertamamu.',
+                text:
+                    'Belum ada transaksi. Mulai catat pemasukan, pengeluaran, atau pindah dana.',
               ),
             )
           else
@@ -217,7 +255,8 @@ class _MiniStat extends StatelessWidget {
   final String label;
   final String value;
 
-  const _MiniStat({required this.icon, required this.label, required this.value});
+  const _MiniStat(
+      {required this.icon, required this.label, required this.value});
 
   @override
   Widget build(BuildContext context) {
@@ -231,7 +270,8 @@ class _MiniStat extends StatelessWidget {
         children: [
           Container(
             padding: const EdgeInsets.all(6),
-            decoration: const BoxDecoration(color: Colors.white24, shape: BoxShape.circle),
+            decoration: const BoxDecoration(
+                color: Colors.white24, shape: BoxShape.circle),
             child: Icon(icon, color: Colors.white, size: 16),
           ),
           const SizedBox(width: 8),
@@ -242,13 +282,16 @@ class _MiniStat extends StatelessWidget {
                 Text(label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: Colors.white70, fontSize: 10)),
+                    style:
+                        const TextStyle(color: Colors.white70, fontSize: 10)),
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: Alignment.centerLeft,
                   child: Text(value,
                       style: const TextStyle(
-                          color: Colors.white, fontWeight: FontWeight.w800, fontSize: 14)),
+                          color: Colors.white,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 14)),
                 ),
               ],
             ),
@@ -269,6 +312,10 @@ class _AccountCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = account.colorValue;
     final negative = account.balance < 0;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final inkColor = isDark ? Colors.white : AppColors.ink;
+    final mutedColor = isDark ? Colors.white60 : AppColors.muted;
+
     return SizedBox(
       width: 152,
       child: Panel(
@@ -282,7 +329,8 @@ class _AccountCard extends StatelessWidget {
                 CategoryAvatar(icon: account.icon, color: color, size: 34),
                 const Spacer(),
                 Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                   decoration: BoxDecoration(
                     color: color.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(8),
@@ -290,7 +338,9 @@ class _AccountCard extends StatelessWidget {
                   child: Text(
                     account.typeLabel,
                     style: TextStyle(
-                        fontSize: 10, fontWeight: FontWeight.w700, color: color),
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
+                        color: color),
                   ),
                 ),
               ],
@@ -299,8 +349,8 @@ class _AccountCard extends StatelessWidget {
             Text(account.name,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: const TextStyle(
-                    color: AppColors.muted,
+                style: TextStyle(
+                    color: mutedColor,
                     fontSize: 12,
                     fontWeight: FontWeight.w600)),
             const SizedBox(height: 2),
@@ -311,7 +361,7 @@ class _AccountCard extends StatelessWidget {
                   style: TextStyle(
                       fontWeight: FontWeight.w800,
                       fontSize: 15,
-                      color: negative ? AppColors.red : AppColors.ink)),
+                      color: negative ? AppColors.red : inkColor)),
             ),
           ],
         ),
@@ -338,15 +388,22 @@ class _ActionButton extends StatelessWidget {
     return Panel(
       gradient: gradient,
       onTap: onTap,
-      padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 14),
+      padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 8),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(icon, color: Colors.white),
-          const SizedBox(width: 8),
-          Text(label,
-              style: const TextStyle(
-                  color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15)),
+          Icon(icon, color: Colors.white, size: 20),
+          const SizedBox(width: 6),
+          Flexible(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(label,
+                  style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 14)),
+            ),
+          ),
         ],
       ),
     );
