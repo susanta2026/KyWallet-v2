@@ -108,6 +108,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       okLabel: 'Reset',
     );
     if (!ok || !mounted) return;
+    await c.setThemePreset(AppThemePreset.liquidGlass);
     await c.updateSettings(const AppSettings());
     if (mounted) {
       showMessage(context, 'Pengaturan dikembalikan ke standar');
@@ -125,6 +126,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
     final text = [
       'KyWallet v2.0.0 — Ringkasan Offline',
+      'Tema aktif: ${c.activeThemeSpec.name}',
       'Periode aktif: $period',
       'Dompet aktif: ${accounts.length} (Total: ${rupiah(totalBalance)})',
       'Kategori: $incCount pemasukan, $expCount pengeluaran',
@@ -142,6 +144,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final inkColor = isDark ? Colors.white : AppColors.ink;
     final mutedColor = isDark ? Colors.white60 : AppColors.muted;
     final accent = accentColorAt(s.accentColorIndex);
+    final themeIcons = c.activeThemeIcons;
 
     final accounts = [
       for (final type in AccountType.all) ...c.activeAccountsByType(type),
@@ -153,12 +156,146 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const SectionTitle('Tampilan & Tema'),
+        const SectionTitle('Tampilan & Tema (10 Gaya)'),
         ThickLiquidGlass(
           tintColor: accent,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'Koleksi tema',
+                    style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14,
+                      color: inkColor,
+                    ),
+                  ),
+                  Text(
+                    c.activeThemeSpec.name,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                      color: accent,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(
+                c.activeThemeSpec.tagline,
+                style: TextStyle(fontSize: 12, color: mutedColor),
+              ),
+              const SizedBox(height: 12),
+              GridView.builder(
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: kThemePresets.length,
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 2,
+                  mainAxisSpacing: 10,
+                  crossAxisSpacing: 10,
+                  childAspectRatio: 2.35,
+                ),
+                itemBuilder: (context, idx) {
+                  final spec = kThemePresets[idx];
+                  final selected = c.themePreset == spec.preset;
+                  final presetIcons = iconsForThemePreset(spec.preset);
+
+                  return LiquidPressEffect(
+                    borderRadius: 18,
+                    pressedScale: 0.96,
+                    onTap: () => c.setThemePreset(spec.preset),
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 180),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 8,
+                      ),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(18),
+                        gradient: selected
+                            ? LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                                colors: [
+                                  spec.primaryColor.withValues(alpha: 0.24),
+                                  spec.secondaryColor.withValues(alpha: 0.14),
+                                ],
+                              )
+                            : null,
+                        color: selected
+                            ? null
+                            : (isDark
+                                ? Colors.white.withValues(alpha: 0.05)
+                                : Colors.white.withValues(alpha: 0.72)),
+                        border: Border.all(
+                          width: selected ? 2 : 1,
+                          color: selected
+                              ? spec.primaryColor
+                              : (isDark
+                                  ? Colors.white.withValues(alpha: 0.16)
+                                  : Colors.white.withValues(alpha: 0.92)),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Container(
+                            width: 34,
+                            height: 34,
+                            decoration: BoxDecoration(
+                              gradient: spec.gradient,
+                              borderRadius: BorderRadius.circular(11),
+                            ),
+                            child: Icon(
+                              presetIcons.spark,
+                              color: Colors.white,
+                              size: 18,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  spec.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: inkColor,
+                                  ),
+                                ),
+                                Text(
+                                  spec.tagline,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    color: mutedColor,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (selected)
+                            Icon(
+                              Icons.check_circle_rounded,
+                              size: 16,
+                              color: spec.primaryColor,
+                            ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+              const Divider(height: 24),
               Text(
                 'Mode tema',
                 style: TextStyle(
@@ -420,7 +557,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               const SizedBox(height: 10),
               Container(
                 width: double.infinity,
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(16),
                   color: accent.withValues(alpha: isDark ? 0.16 : 0.10),
@@ -457,8 +595,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         HapticFeedback.lightImpact();
                         showAccountSheet(context);
                       },
-                      icon: const Icon(Icons.account_balance_wallet_rounded,
-                          size: 18),
+                      icon: Icon(themeIcons.wallet, size: 18),
                       label: const Text('Tambah Dompet'),
                     ),
                   ),
@@ -470,7 +607,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         setState(() => _tab = 'expense');
                         _openCategorySheet();
                       },
-                      icon: const Icon(Icons.add_box_rounded, size: 18),
+                      icon: Icon(themeIcons.category, size: 18),
                       label: const Text('Tambah Kategori'),
                     ),
                   ),
@@ -560,6 +697,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final inkColor = isDark ? Colors.white : AppColors.ink;
     final mutedColor = isDark ? Colors.white60 : AppColors.muted;
     final accent = accentColorAt(c.settings.accentColorIndex);
+    final themeIcons = c.activeThemeIcons;
 
     if (isGeneral) {
       return _buildGeneralTab(c);
@@ -657,8 +795,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (cats.isEmpty) {
       return ThickLiquidGlass(
         tintColor: accent,
-        child: const EmptyState(
-          icon: Icons.category_rounded,
+        child: EmptyState(
+          icon: themeIcons.category,
           text: 'Belum ada kategori. Ketuk tombol Kategori untuk menambah.',
         ),
       );
@@ -739,6 +877,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final inkColor = isDark ? Colors.white : AppColors.ink;
     final mutedColor = isDark ? Colors.white60 : AppColors.muted;
     final accent = accentColorAt(c.settings.accentColorIndex);
+    final themeIcons = c.activeThemeIcons;
 
     return Scaffold(
       backgroundColor: Colors.transparent,
@@ -808,8 +947,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       gradient: mainGradientFor(c.settings.accentColorIndex),
                       borderRadius: BorderRadius.circular(14),
                     ),
-                    child: const Icon(
-                      Icons.account_balance_wallet_rounded,
+                    child: Icon(
+                      themeIcons.spark,
                       color: Colors.white,
                     ),
                   ),
@@ -819,7 +958,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'KyWallet v2.0.0',
+                          'KyWallet v2.0.0 · ${c.activeThemeSpec.name}',
                           style: TextStyle(
                             fontWeight: FontWeight.w800,
                             color: inkColor,
