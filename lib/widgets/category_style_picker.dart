@@ -126,7 +126,7 @@ Future<int?> showLiquidCategoryIconSheet({
       final isDark = Theme.of(ctx).brightness == Brightness.dark;
       final inkColor = isDark ? Colors.white : AppColors.ink;
       final mutedColor = isDark ? Colors.white60 : AppColors.muted;
-      var activeCode = iconAt(selectedIconIndex).codePoint;
+      var activeIcon = iconAt(selectedIconIndex);
 
       return StatefulBuilder(
         builder: (ctx, setSheetState) {
@@ -164,7 +164,7 @@ Future<int?> showLiquidCategoryIconSheet({
                               ),
                             ),
                             child: Icon(
-                              IconData(activeCode, fontFamily: 'MaterialIcons'),
+                              activeIcon,
                               color: accentColor,
                             ),
                           ),
@@ -205,11 +205,11 @@ Future<int?> showLiquidCategoryIconSheet({
                           itemCount: uniqueIcons.length,
                           itemBuilder: (_, index) {
                             final ic = uniqueIcons[index];
-                            final selected = ic.codePoint == activeCode;
+                            final selected = ic.codePoint == activeIcon.codePoint;
                             return GestureDetector(
                               onTap: () {
                                 HapticFeedback.lightImpact();
-                                setSheetState(() => activeCode = ic.codePoint);
+                                setSheetState(() => activeIcon = ic);
                                 Future.delayed(
                                   const Duration(milliseconds: 130),
                                   () {
