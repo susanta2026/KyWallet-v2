@@ -7,14 +7,14 @@ import '../models/models.dart';
 import '../theme/app_theme.dart';
 import '../utils/formatters.dart';
 
-/// Kartu putih/gradien dengan bayangan lembut.
+/// Kartu putih/gelap/gradien dengan bayangan lembut.
 class Panel extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
   final EdgeInsetsGeometry margin;
   final VoidCallback? onTap;
   final Gradient? gradient;
-  final Color color;
+  final Color? color;
 
   const Panel({
     super.key,
@@ -23,19 +23,21 @@ class Panel extends StatelessWidget {
     this.margin = EdgeInsets.zero,
     this.onTap,
     this.gradient,
-    this.color = Colors.white,
+    this.color,
   });
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final defaultColor = isDark ? AppColors.darkCard : Colors.white;
     final radius = BorderRadius.circular(22);
     return Container(
       margin: margin,
       decoration: BoxDecoration(
-        color: gradient == null ? color : null,
+        color: gradient == null ? (color ?? defaultColor) : null,
         gradient: gradient,
         borderRadius: radius,
-        boxShadow: kSoftShadow,
+        boxShadow: isDark ? null : kSoftShadow,
       ),
       child: Material(
         color: Colors.transparent,
@@ -84,6 +86,7 @@ class SectionTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 22, 4, 10),
       child: Row(
@@ -91,10 +94,10 @@ class SectionTitle extends StatelessWidget {
           Expanded(
             child: Text(
               text,
-              style: const TextStyle(
+              style: TextStyle(
                 fontSize: 17,
                 fontWeight: FontWeight.w800,
-                color: AppColors.ink,
+                color: isDark ? Colors.white : AppColors.ink,
               ),
             ),
           ),
@@ -114,6 +117,7 @@ class PageTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Padding(
       padding: const EdgeInsets.only(bottom: 14),
       child: Row(
@@ -123,13 +127,15 @@ class PageTitle extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(title,
-                    style: const TextStyle(
+                    style: TextStyle(
                         fontSize: 24,
                         fontWeight: FontWeight.w800,
-                        color: AppColors.ink)),
+                        color: isDark ? Colors.white : AppColors.ink)),
                 if (subtitle != null)
                   Text(subtitle!,
-                      style: const TextStyle(color: AppColors.muted, fontSize: 12)),
+                      style: TextStyle(
+                          color: isDark ? Colors.white60 : AppColors.muted,
+                          fontSize: 12)),
               ],
             ),
           ),
@@ -148,6 +154,8 @@ class EmptyState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final primary = Theme.of(context).colorScheme.primary;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
       child: Column(
@@ -157,28 +165,30 @@ class EmptyState extends StatelessWidget {
             width: 60,
             height: 60,
             decoration: BoxDecoration(
-              color: AppColors.purple.withValues(alpha: 0.10),
+              color: primary.withValues(alpha: 0.12),
               shape: BoxShape.circle,
             ),
-            child: Icon(icon, color: AppColors.purple, size: 28),
+            child: Icon(icon, color: primary, size: 28),
           ),
           const SizedBox(height: 12),
           Text(text,
               textAlign: TextAlign.center,
-              style: const TextStyle(color: AppColors.muted)),
+              style:
+                  TextStyle(color: isDark ? Colors.white60 : AppColors.muted)),
         ],
       ),
     );
   }
 }
 
-/// Pemilih bulan yang dipakai bersama oleh tab Transaksi, Anggaran, dan Laporan.
+/// Pemilih periode yang dipakai bersama oleh tab Transaksi, Anggaran, dan Laporan.
 class MonthSwitcher extends StatelessWidget {
   const MonthSwitcher({super.key});
 
   @override
   Widget build(BuildContext context) {
     final c = context.watch<AppController>();
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Panel(
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       child: Row(
@@ -189,10 +199,15 @@ class MonthSwitcher extends StatelessWidget {
           ),
           Expanded(
             child: Center(
-              child: Text(
-                monthLabel(c.selectedMonth),
-                style: const TextStyle(
-                    fontWeight: FontWeight.w700, fontSize: 15, color: AppColors.ink),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  c.periodLabel(c.selectedMonth),
+                  style: TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 15,
+                      color: isDark ? Colors.white : AppColors.ink),
+                ),
               ),
             ),
           ),
@@ -215,8 +230,67 @@ class TransactionTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.watch<AppController>();
-    final cat = c.categoryById(tx.categoryId);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final inkColor = isDark ? Colors.white : AppColors.ink;
+    final mutedColor = isDark ? Colors.white60 : AppColors.muted;
     final acc = c.accountById(tx.accountId);
+
+    if (tx.isTransfer) {
+      final dest = tx.toAccountId != null
+          ? c.accountById(tx.toAccountId!)
+          : const Account(id: '', name: 'Akun tujuan', balance: 0);
+      final feeNote =
+          tx.adminFee > 0 ? 'Admin ${rupiah(tx.adminFee)}' : '';
+      final notePart = tx.note.isEmpty ? '' : tx.note;
+      final subParts = [
+        if (feeNote.isNotEmpty) feeNote,
+        if (notePart.isNotEmpty) notePart,
+      ];
+      final sub =
+          subParts.isEmpty ? 'Pemindahan dana' : subParts.join(' \u2022 ');
+
+      return Panel(
+        margin: const EdgeInsets.only(bottom: 10),
+        padding: const EdgeInsets.all(12),
+        onTap: onTap,
+        child: Row(
+          children: [
+            const CategoryAvatar(
+              icon: Icons.swap_horiz_rounded,
+              color: AppColors.blue,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('${acc.name} \u2192 ${dest.name}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          fontWeight: FontWeight.w700, color: inkColor)),
+                  const SizedBox(height: 2),
+                  Text(sub,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: mutedColor, fontSize: 12)),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              rupiah(tx.amount),
+              style: const TextStyle(
+                fontWeight: FontWeight.w800,
+                color: AppColors.blue,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final cat = c.categoryById(tx.categoryId);
     final income = tx.isIncome;
     final sub = tx.note.isEmpty ? acc.name : '${acc.name} \u2022 ${tx.note}';
     return Panel(
@@ -227,7 +301,7 @@ class TransactionTile extends StatelessWidget {
         children: [
           CategoryAvatar(
             icon: cat?.iconData ?? Icons.category_rounded,
-            color: cat?.colorValue ?? AppColors.muted,
+            color: cat?.colorValue ?? mutedColor,
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -237,13 +311,13 @@ class TransactionTile extends StatelessWidget {
                 Text(cat?.name ?? 'Tanpa kategori',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                        fontWeight: FontWeight.w700, color: AppColors.ink)),
+                    style: TextStyle(
+                        fontWeight: FontWeight.w700, color: inkColor)),
                 const SizedBox(height: 2),
                 Text(sub,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(color: AppColors.muted, fontSize: 12)),
+                    style: TextStyle(color: mutedColor, fontSize: 12)),
               ],
             ),
           ),
@@ -267,12 +341,14 @@ class BudgetBar extends StatelessWidget {
   final int limit;
   final double height;
 
-  const BudgetBar({super.key, required this.spent, required this.limit, this.height = 10});
+  const BudgetBar(
+      {super.key, required this.spent, required this.limit, this.height = 10});
 
   @override
   Widget build(BuildContext context) {
+    final warningRatio = context.watch<AppController>().warningRatio;
     final ratio = limit > 0 ? spent / limit : 0.0;
-    final color = budgetColor(ratio);
+    final color = budgetColor(ratio, warningRatio: warningRatio);
     return ClipRRect(
       borderRadius: BorderRadius.circular(10),
       child: LinearProgressIndicator(
@@ -313,7 +389,8 @@ Future<bool> confirmDialog(
           child: const Text('Batal'),
         ),
         FilledButton(
-          style: danger ? FilledButton.styleFrom(backgroundColor: AppColors.red) : null,
+          style:
+              danger ? FilledButton.styleFrom(backgroundColor: AppColors.red) : null,
           onPressed: () => Navigator.pop(ctx, true),
           child: Text(okLabel),
         ),
@@ -393,7 +470,10 @@ class _AmountDialogState extends State<_AmountDialog> {
             controller: _amount,
             autofocus: true,
             keyboardType: TextInputType.number,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly, RupiahInputFormatter()],
+            inputFormatters: [
+              FilteringTextInputFormatter.digitsOnly,
+              RupiahInputFormatter()
+            ],
             decoration: InputDecoration(
               prefixText: 'Rp ',
               labelText: 'Nominal',
