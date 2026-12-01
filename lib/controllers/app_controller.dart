@@ -117,13 +117,20 @@ class AppController extends ChangeNotifier {
   Future<void> setThemePreset(AppThemePreset preset) async {
     _themePreset = preset;
     final spec = themePresetSpecFromId(preset.name);
-    final matchingAccentIdx = kAccentChoices.indexWhere(
-      (a) => a.color.toARGB32() == spec.primaryColor.toARGB32(),
-    );
-    final nextSettings = matchingAccentIdx >= 0
-        ? settings.copyWith(accentColorIndex: matchingAccentIdx)
-        : settings;
-    settings = nextSettings;
+    var bestIdx = 0;
+    var bestDist = double.infinity;
+    for (var i = 0; i < kAccentChoices.length; i++) {
+      final c = kAccentChoices[i].color;
+      final dr = (c.r - spec.primaryColor.r).abs();
+      final dg = (c.g - spec.primaryColor.g).abs();
+      final db = (c.b - spec.primaryColor.b).abs();
+      final dist = dr + dg + db;
+      if (dist < bestDist) {
+        bestDist = dist;
+        bestIdx = i;
+      }
+    }
+    settings = settings.copyWith(accentColorIndex: bestIdx);
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_kThemePreset, spec.id);
     await prefs.setInt(_kAccentColor, settings.accentColorIndex);
