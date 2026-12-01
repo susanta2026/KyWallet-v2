@@ -8,7 +8,7 @@ import '../widgets/charts.dart';
 import '../widgets/common.dart';
 import '../widgets/evaluation_view.dart';
 
-/// Laporan bulanan + evaluasi otomatis (menonjol saat anggaran minus).
+/// Laporan periode + evaluasi otomatis (menonjol saat anggaran minus).
 class ReportScreen extends StatelessWidget {
   const ReportScreen({super.key});
 
@@ -19,13 +19,16 @@ class ReportScreen extends StatelessWidget {
     final ev = c.evaluate(m);
     final net = ev.income - ev.spent;
 
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final mutedColor = isDark ? Colors.white60 : AppColors.muted;
+
     return SafeArea(
       child: ListView(
         padding: const EdgeInsets.fromLTRB(20, 14, 20, 28),
         children: [
           PageTitle(
             'Laporan & Evaluasi',
-            subtitle: 'Ringkasan keuangan bulanan',
+            subtitle: 'Ringkasan keuangan periode aktif',
             trailing: IconButton.filledTonal(
               tooltip: 'Ekspor PDF',
               onPressed: () => shareReportPdf(context, ev),
@@ -58,13 +61,15 @@ class ReportScreen extends StatelessWidget {
             child: Row(
               children: [
                 Icon(
-                  net >= 0 ? Icons.trending_up_rounded : Icons.trending_down_rounded,
+                  net >= 0
+                      ? Icons.trending_up_rounded
+                      : Icons.trending_down_rounded,
                   color: net >= 0 ? AppColors.green : AppColors.red,
                 ),
                 const SizedBox(width: 10),
-                const Expanded(
+                Expanded(
                   child: Text('Selisih pemasukan - pengeluaran',
-                      style: TextStyle(color: AppColors.muted)),
+                      style: TextStyle(color: mutedColor)),
                 ),
                 Text(
                   rupiah(net),
@@ -88,7 +93,7 @@ class ReportScreen extends StatelessWidget {
               child: EmptyState(
                 icon: Icons.flag_rounded,
                 text:
-                    'Atur anggaran bulanan di menu Anggaran untuk mendapatkan evaluasi otomatis.',
+                    'Atur anggaran di menu Anggaran untuk mendapatkan evaluasi otomatis.',
               ),
             ),
         ],
@@ -108,14 +113,17 @@ class _Figure extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: const TextStyle(color: Colors.white70, fontSize: 12)),
+        Text(label,
+            style: const TextStyle(color: Colors.white70, fontSize: 12)),
         const SizedBox(height: 4),
         FittedBox(
           fit: BoxFit.scaleDown,
           alignment: Alignment.centerLeft,
           child: Text(value,
               style: const TextStyle(
-                  color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16)),
+                  color: Colors.white,
+                  fontWeight: FontWeight.w800,
+                  fontSize: 16)),
         ),
       ],
     );
